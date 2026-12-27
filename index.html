@@ -44,9 +44,9 @@
       mask-image: radial-gradient(ellipse at center, transparent 62%, black 96%);
     }
 
-    #speed-lines.active {
-      opacity: 0.56;
-    }
+      #speed-lines.active {
+        opacity: 0.44;
+      }
 
     /* 靠近沙暴边界时的屏幕边缘预警光晕 */
     #boundary-vignette {
@@ -753,13 +753,15 @@
         const c = document.createElement('canvas');
         c.width = 32; c.height = 512;
         const ctx = c.getContext('2d');
+        // R4: 电影感《沙丘》暮色天空层次（深灰蓝天顶 → 暖杏暮紫 → 炙热落日金边）
         const g = ctx.createLinearGradient(0, 0, 0, 512);
-        g.addColorStop(0.0, '#445263');
-        g.addColorStop(0.24, '#7d7773');
-        g.addColorStop(0.42, '#c89b6a');
-        g.addColorStop(0.54, '#e5b272');
-        g.addColorStop(0.64, '#cfa168');
-        g.addColorStop(1.0, '#785634');
+        g.addColorStop(0.0, '#2c394a');
+        g.addColorStop(0.22, '#625e63');
+        g.addColorStop(0.38, '#a68265');
+        g.addColorStop(0.50, '#e3a559');
+        g.addColorStop(0.58, '#d4954e');
+        g.addColorStop(0.68, '#b57e44');
+        g.addColorStop(1.0, '#5a3d22');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, 32, 512);
         const tex = new THREE.CanvasTexture(c);
@@ -1137,13 +1139,13 @@
         sandMesh.receiveShadow = true;
         scene.add(sandMesh);
 
-        // 只在远方散落 8 处深褐风化巨石残骸，底部围上 2~3 块半埋碎石，完全融入沙丘
+        // R9: 更深沉的赤褐风化岩柱，融入远景沙雾不再像光秃灰锥
         const rockMat = new THREE.MeshStandardMaterial({
-          color: 0x453425,
-          roughness: 0.98,
-          metalness: 0.02,
+          color: 0x3b2a1e,
+          roughness: 0.99,
+          metalness: 0.01,
           bumpMap: armorTextures.bumpMap,
-          bumpScale: 0.38,
+          bumpScale: 0.45,
           flatShading: true,
         });
         for (let i = 0; i < 8; i++) {
@@ -1410,7 +1412,7 @@
       ambientDustGeo.setAttribute('position', new THREE.BufferAttribute(ambientDustPos, 3));
       scene.add(new THREE.Points(
         ambientDustGeo,
-        new THREE.PointsMaterial({ map: stormDustTex, color: 0xf7dca2, size: 1.25, transparent: true, opacity: 0.36, depthWrite: false })
+        new THREE.PointsMaterial({ map: stormDustTex, color: 0xf7dca2, size: 1.05, transparent: true, opacity: 0.14, depthWrite: false })
       ));
 
       // 超细贴地风吹细沙（1800 颗极细沙粒顺着沙丘表面平滑流动，绝不跳跃、绝非气泡！）
@@ -2210,17 +2212,17 @@
           const sx = pt.x + Math.cos(pt.angle) * sway;
           const sz = pt.z - Math.sin(pt.angle) * sway;
 
-          // 从头到尾如移动山岭般平滑渐变（不再前粗后细像棍子！）
+          // R1: 平滑渐变粗细，告别第 4 节后面突然断崖变细像接棍子
           let baseScale;
-          if (frac < 0.85) {
-            baseScale = 1.0 - Math.pow(frac / 0.85, 1.12) * 0.44;
+          if (frac < 0.90) {
+            baseScale = 1.0 - Math.pow(frac / 0.90, 1.45) * 0.42;
           } else {
-            const tt = (frac - 0.85) / 0.15;
-            baseScale = 0.56 * Math.max(0.03, Math.cos(tt * Math.PI * 0.5));
+            const tt = (frac - 0.90) / 0.10;
+            baseScale = 0.58 * Math.max(0.08, Math.cos(tt * Math.PI * 0.48));
           }
-          // 整齐厚重的 3D 环状铠甲起伏（缝隙深、立体感强）
-          const plateSaw = ((r % 4) === 0 ? -0.068 : (r % 4) === 1 ? 0.038 : (r % 4) === 2 ? 0.048 : 0.015);
-          const ridgeMod = 1.0 + plateSaw;
+          // R2: 柔和顺滑的环状叠甲起伏，消除左转/爬坡时虫背凸出的尖角锯齿！
+          const ringWave = Math.sin(r * 1.45);
+          const ridgeMod = 1.0 + ringWave * 0.028;
           const radius = visR * baseScale * ridgeMod;
 
           // 头部衔接处跟着头颈俯仰自然过渡
@@ -2347,11 +2349,12 @@
 
         const group = new THREE.Group();
         const crystalMat = new THREE.MeshBasicMaterial({
-          color: isBig ? 0xfff5d4 : 0xfff0c2, // 中心亮白暖金，像细碎萤火虫
+          color: isBig ? 0xfff8dc : 0xfff1c4,
           toneMapped: false,
         });
+        const sizeVar = 0.72 + Math.random() * 0.62;
         const core = new THREE.Mesh(orbCrystalGeo, crystalMat);
-        core.scale.setScalar(isBig ? 1.38 : 0.92);
+        core.scale.setScalar((isBig ? 1.38 : 0.92) * sizeVar);
         group.add(core);
 
         const haloMat = new THREE.SpriteMaterial({
@@ -2362,7 +2365,7 @@
           opacity: isBig ? 0.88 : 0.68,
         });
         const halo = new THREE.Sprite(haloMat);
-        const baseHalo = isBig ? 1.95 : 1.18;
+        const baseHalo = (isBig ? 2.05 : 1.18) * sizeVar;
         halo.scale.set(baseHalo, baseHalo, 1);
         group.add(halo);
 
@@ -2413,10 +2416,11 @@
           old.mat.dispose();
         }
         const gy = getDuneHeight(worm.x, worm.z);
+        // R6: 加深沙虫底部的接触阴影与沙痕，增强“犁进沙海”的沉重接触感
         const mat = new THREE.MeshBasicMaterial({
           map: trenchTex,
           transparent: true,
-          opacity: worm.diveDepth > 0.2 ? 0.88 : 0.66,
+          opacity: worm.diveDepth > 0.2 ? 0.92 : 0.78,
           depthWrite: false,
         });
         const mesh = new THREE.Mesh(trenchGeo, mat);
@@ -2966,7 +2970,7 @@
             if (avoid) break;
           }
         }
-        return Math.max(-1, Math.min(1, normalizeAngle(targetAngle - worm.angle) * 2.35));
+        return Math.max(-1, Math.min(1, normalizeAngle(targetAngle - worm.angle) * 2.65));
       }
 
       function clearWorld() {
@@ -3023,7 +3027,8 @@
         const player = createWorm({
           name: '你（玩家）',
           isPlayer: true,
-          color: 0x7d654b,
+          // R5: 更深沉粗糙的暗褐岩质角质甲（告别磨砂黄铜/干木头感）
+          color: 0x4d3c2d,
           accentColor: 0xd9a84c,
           dotColor: 0xf5cb6c,
           riderColor: 0x231e1a, // 深炭灰蒸馏服，在金黄沙虫背上对比度拉满
@@ -3065,12 +3070,24 @@
           const theta = ((i + 1) / (CONFIG.aiCount + 1)) * Math.PI * 2 + Math.PI * 0.5;
           const x = Math.cos(theta) * spawnR;
           const z = Math.sin(theta) * spawnR;
+          const aiAngle = Math.atan2(-x, -z) + (Math.random() - 0.5) * 0.5;
           gameState.worms.push(createWorm({
             name: p.name, isPlayer: false,
             color: p.color, accentColor: p.accentColor, dotColor: p.dotColor,
             riderColor: p.riderColor, cloakColor: p.cloakColor,
-            x, z, angle: Math.atan2(-x, -z) + (Math.random() - 0.5) * 0.5,
+            x, z, angle: aiAngle,
           }));
+          // R11: 给每条电脑对手前方铺一小簇香料光点，让对手开局就能均衡积极成长，告别全体卡 12.0m！
+          for (let k = 0; k < 4; k++) {
+            const distAhead = 10 + k * 7.5 + Math.random() * 3.0;
+            const spread = (Math.random() - 0.5) * 4.5;
+            spawnOrb(
+              x + Math.sin(aiAngle) * distAhead + Math.cos(aiAngle) * spread,
+              z + Math.cos(aiAngle) * distAhead - Math.sin(aiAngle) * spread,
+              1.6,
+              k === 2
+            );
+          }
         }
 
         while (gameState.orbs.length < CONFIG.orbCount) spawnOrb();
@@ -3238,12 +3255,17 @@
             worm.labelEl.style.display = 'none';
             continue;
           }
+          const edgeFade = Math.min(1, Math.min(sx, w - sx) / 96);
+          if (edgeFade <= 0.08) {
+            worm.labelEl.style.display = 'none';
+            continue;
+          }
           const nearPlayerBack = dist > 22 && sx > w * 0.32 && sx < w * 0.68 && sy > h * 0.42;
-          const baseOp = Math.max(0.28, Math.min(0.92, 1.12 - dist / 115));
+          const baseOp = Math.max(0.28, Math.min(0.92, 1.12 - dist / 115)) * edgeFade;
           worm.labelEl.style.display = 'flex';
           worm.labelEl.style.left = `${sx}px`;
           worm.labelEl.style.top = `${sy}px`;
-          worm.labelEl.style.opacity = `${(nearPlayerBack ? baseOp * 0.32 : baseOp).toFixed(2)}`;
+          worm.labelEl.style.opacity = `${(nearPlayerBack ? baseOp * 0.3 : baseOp).toFixed(2)}`;
         }
       }
 
@@ -3496,10 +3518,10 @@
 
         const zoomOut = Math.min(8, (player.length - CONFIG.startLength) * 0.11) + (boosting ? 2.5 : 0);
         const dist = 9.4 + zoomOut;
-        // 爬坡或左转时略微抬高追尾镜头，避免虫背挡住屏幕正中央视线
-        const turnLift = steer < -0.05 ? Math.min(1.05, Math.abs(steer) * 0.9) : 0;
-        const slopeLift = player.sandDrag ? Math.min(0.9, player.sandDrag * 2.2) : 0;
-        const height = 5.45 + zoomOut * 0.42 + player.jumpHeight * 0.35 + turnLift + slopeLift;
+        // R3: 爬坡和转弯时适度抬高追尾镜头，避免粗大虫背挡住屏幕正中央视线
+        const turnLift = Math.abs(steer) > 0.05 ? Math.min(1.45, Math.abs(steer) * 1.25) : 0;
+        const slopeLift = player.sandDrag ? Math.min(1.25, player.sandDrag * 3.0) : 0;
+        const height = 6.2 + zoomOut * 0.45 + player.jumpHeight * 0.35 + turnLift + slopeLift;
         const desiredX = player.x - Math.sin(player.angle) * dist;
         const desiredZ = player.z - Math.cos(player.angle) * dist;
         const groundY = getDuneHeight(player.x, player.z);
