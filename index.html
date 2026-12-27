@@ -550,7 +550,7 @@
   <div id="hud-left">
     <div class="label">沙虫长度</div>
     <div class="value"><span id="player-length">12.0</span><span class="unit">米</span></div>
-    <div class="sub">目标 <span id="goal-length">80</span> 米 · 剩余对手 <span id="alive-ai">5</span></div>
+    <div class="sub">无上限模式 · 剩余对手 <span id="alive-ai">8</span></div>
   </div>
 
   <!-- 右上角：极简排行榜 -->
@@ -637,7 +637,7 @@
       // ============================================================
       const CONFIG = {
         arenaRadius: 128,         // 扩大沙漠边界，不再直走几秒就撞墙
-        goalLength: 80,
+        goalLength: Infinity,     // 长度无上限！可以一直吃球变巨型沙虫（淘汰全部对手依然判胜）
         startLength: 12,
         segmentSpacing: 0.98,     // 更紧密的重叠间距，急转弯无锯齿露边
         baseSpeed: 15.0,
@@ -650,7 +650,8 @@
         boostDrainRate: 0.44,
         boostRegenRate: 0.24,
         boostLengthCost: 0.28,
-        maxSegments: 112,
+        maxSegments: 240,         // 物理碰撞节数大幅提高，支持超长巨虫
+        maxVisualBodyLen: 160,    // 视觉虫身长度大幅拉长到 160 米（数值本身完全无上限，保证电脑不卡顿）
         headRadius: 1.15,
         bodyRadius: 0.92,
         visualRadius: 1.85,
@@ -693,7 +694,7 @@
       const startBtn = document.getElementById('start-btn');
       const restartBtn = document.getElementById('restart-btn');
 
-      goalLengthEl.textContent = String(CONFIG.goalLength);
+      if (goalLengthEl) goalLengthEl.textContent = Number.isFinite(CONFIG.goalLength) ? String(CONFIG.goalLength) : '∞';
 
       // ============================================================
       // 3. Three.js 渲染器、场景、烈日、冷暖对比灯光
@@ -1132,7 +1133,7 @@
 
       // 连续无缝弯曲皮肤管参数（加密至 30×92，曲线顺滑且叠甲立体）
       const SKIN_RADIAL_SEGS = 30;
-      const SKIN_MAX_RINGS = 92;
+      const SKIN_MAX_RINGS = 128;
 
       function createContinuousSkinGeo() {
         const vertCount = SKIN_MAX_RINGS * (SKIN_RADIAL_SEGS + 1);
@@ -1952,7 +1953,7 @@
         // 沿着整条爬行路线实时捏出连续无缝表皮（绝不会裂开或露内芯！）
         const posArr = worm.skinGeo.attributes.position.array;
         const hist = worm.history;
-        const bodyLen = Math.max(11, Math.min(48, worm.length * 0.92));
+        const bodyLen = Math.max(11, Math.min(CONFIG.maxVisualBodyLen, worm.length * 0.92));
         const neckStartDist = 1.42; // 严格从虫头后颈开始，绝不会顶进嘴里！
 
         const centerPts = [];
@@ -2754,7 +2755,7 @@
           const curYOff = worm.jumpHeight - worm.diveDepth * DIVE_MAX_DEPTH;
           if (Math.hypot(worm.x - headPt.x, worm.z - headPt.z) >= 0.18) {
             worm.history.unshift({ x: worm.x, z: worm.z, angle: worm.angle, yOff: curYOff });
-            const maxHist = Math.ceil((CONFIG.maxSegments * CONFIG.segmentSpacing) / 0.18) + 90;
+            const maxHist = Math.ceil((CONFIG.maxVisualBodyLen * 1.25) / 0.18) + 120;
             if (worm.history.length > maxHist) worm.history.pop();
           }
 
@@ -2845,7 +2846,7 @@
 
         const aliveAiCount = gameState.worms.filter((w) => !w.isPlayer && w.alive).length;
         if (player && player.alive) {
-          if (player.length >= CONFIG.goalLength) { endGame(true, `太厉害了！你的沙虫达到了 ${CONFIG.goalLength} 米目标长度！`); return; }
+          if (Number.isFinite(CONFIG.goalLength) && player.length >= CONFIG.goalLength) { endGame(true, `太厉害了！你的沙虫达到了 ${CONFIG.goalLength} 米目标长度！`); return; }
           if (aliveAiCount === 0) { endGame(true, '全场对手都已被淘汰，你是最后的沙漠之王！'); return; }
         }
 
