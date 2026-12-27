@@ -1,0 +1,2926 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>沙虫骑行大作战 · 3D Desert Sandworm Arena</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #9f7948;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 加速/冲刺时的淡淡边缘风线层 */
+    #speed-lines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+      z-index: 6;
+      background:
+        radial-gradient(ellipse at center, rgba(255, 224, 160, 0) 48%, rgba(255, 208, 126, 0.28) 100%),
+        repeating-conic-gradient(
+          from 0deg at 50% 50%,
+          rgba(255, 240, 200, 0.14) 0deg 0.45deg,
+          transparent 0.45deg 10deg
+        );
+      -webkit-mask-image: radial-gradient(ellipse at center, transparent 44%, black 88%);
+      mask-image: radial-gradient(ellipse at center, transparent 44%, black 88%);
+    }
+
+    #speed-lines.active {
+      opacity: 1;
+    }
+
+    /* 靠近沙暴边界时的屏幕边缘预警光晕 */
+    #boundary-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      z-index: 7;
+      background: radial-gradient(
+        ellipse at center,
+        rgba(180, 96, 26, 0) 46%,
+        rgba(168, 72, 16, 0.48) 84%,
+        rgba(110, 38, 8, 0.72) 100%
+      );
+    }
+
+    #boundary-warning {
+      position: fixed;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 18px;
+      border-radius: 999px;
+      background: rgba(34, 16, 6, 0.68);
+      border: 1px solid rgba(255, 168, 76, 0.72);
+      color: #ffe2b0;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      z-index: 12;
+      white-space: nowrap;
+    }
+
+    #hud-left, #hud-right, #hud-bottom, #skill-dock, #ai-labels {
+      transition: opacity 0.45s ease;
+    }
+
+    body.in-menu #hud-left,
+    body.in-menu #hud-right,
+    body.in-menu #hud-bottom,
+    body.in-menu #skill-dock,
+    body.in-menu #ai-labels,
+    body.in-menu #boundary-warning {
+      opacity: 0 !important;
+      pointer-events: none;
+    }
+
+    /* 左上角：极简无框大字长度 + 清晰柔和暗影 */
+    #hud-left {
+      position: fixed;
+      top: 22px;
+      left: 26px;
+      padding: 4px 0 6px 14px;
+      border-left: 2px solid rgba(245, 202, 118, 0.9);
+      color: #fffaf0;
+      text-shadow: 0 2px 12px rgba(18, 10, 4, 0.92), 0 0 8px rgba(24, 14, 6, 0.78);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #hud-left .label {
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      color: rgba(255, 236, 198, 0.94);
+    }
+
+    #hud-left .value {
+      font-size: 38px;
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #hud-left .unit {
+      font-size: 15px;
+      font-weight: 500;
+      color: rgba(245, 212, 148, 0.96);
+      margin-left: 4px;
+    }
+
+    #hud-left .sub {
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: rgba(255, 244, 224, 0.95);
+      margin-top: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(18, 12, 6, 0.42);
+      display: inline-block;
+    }
+
+    /* 右上角：极简小字排行榜 */
+    #hud-right {
+      position: fixed;
+      top: 22px;
+      right: 26px;
+      padding: 6px 10px 8px;
+      border-radius: 8px;
+      background: rgba(18, 12, 6, 0.34);
+      backdrop-filter: blur(3px);
+      color: #fff8eb;
+      text-shadow: 0 1px 8px rgba(16, 10, 4, 0.9);
+      pointer-events: none;
+      min-width: 158px;
+      z-index: 10;
+    }
+
+    #hud-right .title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      color: rgba(248, 214, 142, 0.96);
+      border-bottom: 1px solid rgba(245, 202, 118, 0.38);
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+      text-align: right;
+    }
+
+    #leaderboard {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    #leaderboard li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: rgba(250, 240, 220, 0.9);
+      font-variant-numeric: tabular-nums;
+    }
+
+    #leaderboard li.is-player {
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    #leaderboard .rank-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    #leaderboard .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+      box-shadow: 0 0 6px currentColor;
+    }
+
+    /* 底部独立的发光细长加速条 + 清晰暗底轻提示 */
+    #hud-bottom {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #boost-bar-wrap {
+      width: min(300px, 50vw);
+      height: 5px;
+      background: rgba(22, 14, 8, 0.56);
+      border: 1px solid rgba(245, 206, 128, 0.52);
+      border-radius: 999px;
+      overflow: hidden;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.42);
+    }
+
+    #boost-bar-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #b86f24 0%, #f0b94b 55%, #fff0b8 100%);
+      box-shadow: 0 0 12px rgba(255, 208, 102, 0.85);
+      transition: width 0.05s linear;
+    }
+
+    #control-hint {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: rgba(255, 246, 228, 0.94);
+      background: rgba(18, 12, 6, 0.45);
+      padding: 3px 12px;
+      border-radius: 999px;
+      text-shadow: 0 1px 6px rgba(14, 8, 2, 0.9);
+      transition: opacity 1.1s ease;
+      white-space: nowrap;
+    }
+
+    #control-hint.faded {
+      opacity: 0;
+    }
+
+    /* 右下角 3 个极简圆形技能图标（潜沙 / 漂移 / 冲刺） */
+    #skill-dock {
+      position: fixed;
+      right: 26px;
+      bottom: 22px;
+      display: flex;
+      gap: 12px;
+      z-index: 11;
+      pointer-events: none;
+    }
+
+    .skill-btn {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: rgba(18, 12, 7, 0.58);
+      border: 1px solid rgba(245, 206, 128, 0.42);
+      backdrop-filter: blur(5px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 240, 210, 0.88);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+    }
+
+    .skill-btn .skill-name {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+    }
+
+    .skill-btn .skill-key {
+      font-size: 9px;
+      letter-spacing: 0.06em;
+      color: rgba(245, 212, 148, 0.9);
+      margin-top: 2px;
+    }
+
+    .skill-btn.active {
+      background: rgba(214, 152, 54, 0.42);
+      border-color: #ffe299;
+      color: #ffffff;
+      box-shadow: 0 0 20px rgba(255, 204, 96, 0.65);
+      transform: scale(1.08);
+    }
+
+    .skill-btn.low {
+      opacity: 0.48;
+    }
+
+    /* 视野内对手极简深色圆角胶囊标签（亮沙背景也能一眼看清） */
+    #ai-labels {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 8;
+    }
+
+    .ai-tag {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(18, 12, 7, 0.62);
+      border: 1px solid rgba(255, 224, 168, 0.2);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      color: #fff6e6;
+      text-shadow: 0 1px 4px rgba(10, 6, 2, 0.9);
+      white-space: nowrap;
+      will-change: transform, opacity;
+    }
+
+    .ai-tag .ai-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      box-shadow: 0 0 6px currentColor;
+    }
+
+    /* 展示型开始界面 */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 44px 24px 38px;
+      pointer-events: none;
+      z-index: 20;
+      background: linear-gradient(
+        180deg,
+        rgba(18, 14, 12, 0.28) 0%,
+        rgba(18, 14, 12, 0) 24%,
+        rgba(18, 14, 12, 0) 76%,
+        rgba(18, 14, 12, 0.36) 100%
+      );
+    }
+
+    #start-overlay.hidden {
+      display: none;
+    }
+
+    .showcase-title {
+      text-align: center;
+      color: #fff6e6;
+      text-shadow: 0 4px 26px rgba(18, 10, 4, 0.72);
+    }
+
+    .showcase-title h1 {
+      font-family: "STSong", "Songti SC", "Noto Serif SC", "SimSun", Georgia, serif;
+      font-size: clamp(32px, 4.8vw, 52px);
+      font-weight: 600;
+      letter-spacing: 0.32em;
+      padding-left: 0.32em;
+      color: #fff3da;
+      line-height: 1.15;
+    }
+
+    .showcase-title .subtitle {
+      font-family: "Cinzel", Georgia, "Times New Roman", serif;
+      font-size: 12px;
+      letter-spacing: 0.44em;
+      padding-left: 0.44em;
+      color: rgba(255, 224, 158, 0.96);
+      margin-top: 10px;
+      text-shadow: 0 2px 12px rgba(24, 14, 4, 0.88);
+    }
+
+    .showcase-title .title-rule {
+      width: 140px;
+      height: 1px;
+      margin: 12px auto 0;
+      background: linear-gradient(90deg, transparent, rgba(245, 206, 126, 0.85), transparent);
+    }
+
+    .showcase-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    #start-btn {
+      background: rgba(20, 14, 8, 0.32);
+      color: #ffeec6;
+      border: 1px solid rgba(245, 202, 114, 0.86);
+      border-radius: 2px;
+      padding: 12px 54px;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.34em;
+      padding-left: calc(54px + 0.34em);
+      backdrop-filter: blur(4px);
+      cursor: pointer;
+      transition: all 0.22s ease;
+    }
+
+    #start-btn:hover {
+      background: rgba(245, 198, 102, 0.22);
+      color: #ffffff;
+      border-color: #ffe29e;
+      box-shadow: 0 0 26px rgba(245, 196, 98, 0.45), inset 0 0 16px rgba(245, 196, 98, 0.18);
+      transform: translateY(-1px);
+    }
+
+    #start-btn:active {
+      transform: scale(0.98);
+    }
+
+    .showcase-hint {
+      color: rgba(255, 240, 212, 0.9);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-shadow: 0 1px 8px rgba(14, 8, 2, 0.92);
+    }
+
+    /* 结束遮罩层 */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(16, 11, 8, 0.46);
+      backdrop-filter: blur(4px);
+      z-index: 25;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .panel {
+      background: rgba(18, 13, 9, 0.78);
+      color: #f7efe0;
+      border: 1px solid rgba(242, 200, 126, 0.45);
+      border-radius: 4px;
+      padding: 30px 38px;
+      width: min(92vw, 390px);
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .panel h1 {
+      font-family: "STSong", "Songti SC", "Noto Serif SC", Georgia, serif;
+      font-size: 28px;
+      letter-spacing: 0.18em;
+      padding-left: 0.18em;
+      color: #ffe8b8;
+      margin-bottom: 10px;
+    }
+
+    .panel p {
+      font-size: 13px;
+      line-height: 1.7;
+      color: rgba(245, 232, 208, 0.9);
+      margin-bottom: 16px;
+    }
+
+    .panel .stats {
+      border-top: 1px solid rgba(242, 200, 126, 0.22);
+      border-bottom: 1px solid rgba(242, 200, 126, 0.22);
+      padding: 12px 0;
+      margin-bottom: 22px;
+      font-size: 13px;
+      line-height: 1.85;
+    }
+
+    .panel button {
+      background: transparent;
+      color: #ffeec6;
+      border: 1px solid rgba(245, 202, 114, 0.85);
+      border-radius: 2px;
+      padding: 10px 38px;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.24em;
+      padding-left: calc(38px + 0.24em);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .panel button:hover {
+      background: rgba(245, 198, 102, 0.2);
+      color: #ffffff;
+      box-shadow: 0 0 20px rgba(245, 196, 98, 0.35);
+    }
+
+    #load-error {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #24170d;
+      color: #f5dfb8;
+      padding: 24px;
+      text-align: center;
+      z-index: 99;
+      font-size: 16px;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+<body class="in-menu">
+  <canvas id="game-canvas"></canvas>
+  <div id="speed-lines"></div>
+  <div id="boundary-vignette"></div>
+  <div id="boundary-warning">前方沙暴边界 · 请调头</div>
+  <div id="ai-labels"></div>
+
+  <!-- 左上角：极简无框大字长度 -->
+  <div id="hud-left">
+    <div class="label">沙虫长度</div>
+    <div class="value"><span id="player-length">12.0</span><span class="unit">米</span></div>
+    <div class="sub">目标 <span id="goal-length">80</span> 米 · 剩余对手 <span id="alive-ai">5</span></div>
+  </div>
+
+  <!-- 右上角：极简排行榜 -->
+  <div id="hud-right">
+    <div class="title">排行榜</div>
+    <ul id="leaderboard"></ul>
+  </div>
+
+  <!-- 底部：独立发光细长加速条 + 清晰轻提示 -->
+  <div id="hud-bottom">
+    <div id="boost-bar-wrap">
+      <div id="boost-bar-fill"></div>
+    </div>
+    <div id="control-hint">鼠标/A·D 转向 · S 潜沙跃起 · Shift 甩尾 · 空格 冲刺</div>
+  </div>
+
+  <!-- 右下角：三个极简圆形技能图标 -->
+  <div id="skill-dock">
+    <div id="skill-dive" class="skill-btn">
+      <div class="skill-name">潜沙</div>
+      <div class="skill-key">S / ↓</div>
+    </div>
+    <div id="skill-drift" class="skill-btn">
+      <div class="skill-name">甩尾</div>
+      <div class="skill-key">SHIFT</div>
+    </div>
+    <div id="skill-surge" class="skill-btn">
+      <div class="skill-name">冲刺</div>
+      <div class="skill-key">SPACE</div>
+    </div>
+  </div>
+
+  <!-- 极简 3D 展示开始界面 -->
+  <div id="start-overlay">
+    <div class="showcase-title">
+      <h1>沙虫骑行大作战</h1>
+      <div class="subtitle">ARRAKIS · 3D SANDWORM ARENA</div>
+      <div class="title-rule"></div>
+    </div>
+    <div class="showcase-actions">
+      <button id="start-btn">开始游戏</button>
+      <div class="showcase-hint">拖拽 360° 环视 · 滚轮缩放</div>
+    </div>
+  </div>
+
+  <!-- 结束界面 -->
+  <div id="end-overlay" class="overlay hidden">
+    <div class="panel">
+      <h1 id="end-title">游戏结束</h1>
+      <p id="end-reason"></p>
+      <div class="stats" id="end-stats"></div>
+      <button id="restart-btn">再来一局</button>
+    </div>
+  </div>
+
+  <div id="load-error">
+    <div>
+      <h2>哎呀，3D 工具包（Three.js）没加载出来</h2>
+      <p>可能是当前电脑没有联网，或者网络暂时连不上下载节点。<br />请确认联网后，重新双击打开或按 F5 刷新页面。</p>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/SkeletonUtils.js"></script>
+  <script>
+    (function loadFallbackAndStart() {
+      if (typeof THREE !== 'undefined') {
+        initGame();
+        return;
+      }
+      const fallback = document.createElement('script');
+      fallback.src = 'https://unpkg.com/three@0.147.0/build/three.min.js';
+      fallback.onload = initGame;
+      fallback.onerror = function () {
+        document.getElementById('load-error').style.display = 'flex';
+      };
+      document.head.appendChild(fallback);
+    })();
+
+    function initGame() {
+      // ============================================================
+      // 1. 游戏核心参数（场地更大更辽阔，潜沙/甩尾/冲刺手感更爽）
+      // ============================================================
+      const CONFIG = {
+        arenaRadius: 128,         // 扩大沙漠边界，不再直走几秒就撞墙
+        goalLength: 80,
+        startLength: 12,
+        segmentSpacing: 0.98,     // 更紧密的重叠间距，急转弯无锯齿露边
+        baseSpeed: 15.0,
+        boostSpeed: 29.0,         // 爆发冲刺速度
+        turnSpeed: 2.35,
+        driftTurnBonus: 1.55,     // 甩尾漂移时的转向倍率
+        orbCount: 135,
+        aiCount: 5,
+        spawnGraceTime: 2.2,
+        boostDrainRate: 0.44,
+        boostRegenRate: 0.24,
+        boostLengthCost: 0.28,
+        maxSegments: 112,
+        headRadius: 1.15,
+        bodyRadius: 0.92,
+        visualRadius: 1.85,
+        collisionFactor: 0.82,
+      };
+
+      const AI_PRESETS = [
+        { name: '红沙行者', color: 0x6b4738, accentColor: 0xa63c2d, dotColor: 0xe06d55, riderColor: 0x452019, cloakColor: 0x99372a },
+        { name: '蓝影骑手', color: 0x49555e, accentColor: 0x3b688a, dotColor: 0x67a3cf, riderColor: 0x1d2d3b, cloakColor: 0x355f80 },
+        { name: '紫晶虫王', color: 0x564657, accentColor: 0x7a4f80, dotColor: 0xb682bc, riderColor: 0x2d1e30, cloakColor: 0x734678 },
+        { name: '翡翠疾风', color: 0x4c5842, accentColor: 0x3e7552, dotColor: 0x6dbd8a, riderColor: 0x1e3828, cloakColor: 0x3a6e4e },
+        { name: '青铜巨蛇', color: 0x695437, accentColor: 0xa87d34, dotColor: 0xe6b455, riderColor: 0x3b2c15, cloakColor: 0x9e7630 },
+      ];
+
+      // ============================================================
+      // 2. DOM 引用
+      // ============================================================
+      const canvas = document.getElementById('game-canvas');
+      const speedLinesEl = document.getElementById('speed-lines');
+      const boundaryVignetteEl = document.getElementById('boundary-vignette');
+      const boundaryWarningEl = document.getElementById('boundary-warning');
+      const aiLabelsEl = document.getElementById('ai-labels');
+      const playerLengthEl = document.getElementById('player-length');
+      const goalLengthEl = document.getElementById('goal-length');
+      const aliveAiEl = document.getElementById('alive-ai');
+      const leaderboardEl = document.getElementById('leaderboard');
+      const boostBarFillEl = document.getElementById('boost-bar-fill');
+      const controlHintEl = document.getElementById('control-hint');
+      const skillDiveEl = document.getElementById('skill-dive');
+      const skillDriftEl = document.getElementById('skill-drift');
+      const skillSurgeEl = document.getElementById('skill-surge');
+      const startOverlay = document.getElementById('start-overlay');
+      const endOverlay = document.getElementById('end-overlay');
+      const endTitleEl = document.getElementById('end-title');
+      const endReasonEl = document.getElementById('end-reason');
+      const endStatsEl = document.getElementById('end-stats');
+      const startBtn = document.getElementById('start-btn');
+      const restartBtn = document.getElementById('restart-btn');
+
+      goalLengthEl.textContent = String(CONFIG.goalLength);
+
+      // ============================================================
+      // 3. Three.js 渲染器、场景、烈日、冷暖对比灯光
+      // ============================================================
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xcfa168);
+      scene.fog = new THREE.FogExp2(0xcfa168, 0.0068);
+
+      const camera = new THREE.PerspectiveCamera(
+        58,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        640
+      );
+
+      function createSkyTexture() {
+        const c = document.createElement('canvas');
+        c.width = 32; c.height = 512;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 512);
+        g.addColorStop(0.0, '#445263');
+        g.addColorStop(0.24, '#7d7773');
+        g.addColorStop(0.42, '#c89b6a');
+        g.addColorStop(0.54, '#e5b272');
+        g.addColorStop(0.64, '#cfa168');
+        g.addColorStop(1.0, '#785634');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 32, 512);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      scene.add(new THREE.Mesh(
+        new THREE.SphereGeometry(520, 28, 18),
+        new THREE.MeshBasicMaterial({ map: createSkyTexture(), side: THREE.BackSide, fog: false })
+      ));
+
+      // ============================================================
+      // 4. 程序化高精度纹理（有疏有密、混入光滑沙面的自然风吹波纹）
+      // ============================================================
+      function createSandTextures() {
+        const size = 512;
+        const cCanvas = document.createElement('canvas');
+        cCanvas.width = size; cCanvas.height = size;
+        const cCtx = cCanvas.getContext('2d');
+        const bCanvas = document.createElement('canvas');
+        bCanvas.width = size; bCanvas.height = size;
+        const bCtx = bCanvas.getContext('2d');
+        const cImg = cCtx.createImageData(size, size);
+        const bImg = bCtx.createImageData(size, size);
+
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const u = (x / size) * Math.PI * 2;
+            const v = (y / size) * Math.PI * 2;
+
+            // 低频区域遮罩：让一部分区域是光滑平坦沙面，另一部分有自然沙纹
+            const patchMaskRaw =
+              0.5 +
+              0.32 * Math.sin(u * 2.0 + Math.cos(v * 2.0) * 1.1) +
+              0.24 * Math.cos(v * 3.0 - Math.sin(u * 2.0) * 0.9);
+            const rippleStrength = Math.max(0.08, Math.min(1, (patchMaskRaw - 0.25) * 1.55));
+
+            // 有大有小、有疏有密的自然波纹
+            const warp = Math.sin(u * 3.0 + Math.cos(v * 2.0) * 1.2) * 1.1 + Math.sin(u * 7.0) * 0.3;
+            const freqShift = 0.5 + 0.5 * Math.sin(u * 1.0 - v * 2.0);
+            const rFine = Math.sin(v * 38.0 + u * 5.0 + warp * 2.2);
+            const rWide = Math.sin(v * 18.0 - u * 3.0 + warp * 1.6);
+            const blended = (rFine * freqShift + rWide * (1 - freqShift)) * rippleStrength;
+            const ripple = 0.5 + 0.5 * blended;
+
+            // 大尺度柔和沙色明暗斑块
+            const macro = Math.sin(u * 1.0 + v * 1.0) * 0.5 + Math.cos(u * 2.0 - v * 1.0) * 0.5;
+            const grain = Math.abs((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) - 0.5;
+
+            const idx = (y * size + x) * 4;
+            cImg.data[idx] = Math.min(255, Math.max(0, 206 + macro * 13 + (ripple - 0.5) * 32 + grain * 18));
+            cImg.data[idx + 1] = Math.min(255, Math.max(0, 162 + macro * 10 + (ripple - 0.5) * 26 + grain * 14));
+            cImg.data[idx + 2] = Math.min(255, Math.max(0, 106 + macro * 6 + (ripple - 0.5) * 17 + grain * 10));
+            cImg.data[idx + 3] = 255;
+
+            const bv = Math.min(255, Math.max(0, 128 + (ripple - 0.5) * 95 + macro * 12 + grain * 22));
+            bImg.data[idx] = bv;
+            bImg.data[idx + 1] = bv;
+            bImg.data[idx + 2] = bv;
+            bImg.data[idx + 3] = 255;
+          }
+        }
+        cCtx.putImageData(cImg, 0, 0);
+        bCtx.putImageData(bImg, 0, 0);
+
+        const map = new THREE.CanvasTexture(cCanvas);
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.repeat.set(30, 30);
+        map.encoding = THREE.sRGBEncoding;
+        map.anisotropy = maxAniso;
+
+        const bumpMap = new THREE.CanvasTexture(bCanvas);
+        bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+        bumpMap.repeat.set(30, 30);
+        bumpMap.anisotropy = maxAniso;
+
+        return { map, bumpMap };
+      }
+
+      function createWormArmorTextures() {
+        const size = 512;
+        const cCanvas = document.createElement('canvas');
+        cCanvas.width = size; cCanvas.height = size;
+        const cCtx = cCanvas.getContext('2d');
+        const bCanvas = document.createElement('canvas');
+        bCanvas.width = size; bCanvas.height = size;
+        const bCtx = bCanvas.getContext('2d');
+        const cImg = cCtx.createImageData(size, size);
+        const bImg = bCtx.createImageData(size, size);
+
+        // 叠瓦式风化厚甲（彻底告别斑马条纹，贴近视频里粗犷深邃的砂岩铠甲质感）
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const u = (x / size) * Math.PI * 2;
+            const v = (y / size) * Math.PI * 2;
+
+            // 不对称叠甲起伏：每一片甲缘陡降出深邃阴影缝，甲面缓缓坡起
+            const warp = Math.sin(u * 3.0) * 0.08 + Math.cos(u * 5.0 + 1.2) * 0.04;
+            const phase = ((y / size) * 2.0 + warp) % 1.0;
+            const pNorm = phase < 0 ? phase + 1.0 : phase;
+            const plate = pNorm < 0.14 ? (pNorm / 0.14) * 0.85 : (0.85 + Math.sin(((pNorm - 0.14) / 0.86) * Math.PI) * 0.15 - (pNorm - 0.14) * 0.28);
+            const crevice = pNorm < 0.075 ? 0.34 + (pNorm / 0.075) * 0.56 : 1.0;
+
+            // 多尺度岩石风化裂纹 + 纵向应力纹
+            const crack1 = Math.sin(u * 9.0 + Math.sin(v * 3.0) * 1.4) * 0.5 + 0.5;
+            const crack2 = Math.cos(u * 17.0 - v * 2.0 + Math.sin(u * 4.0)) * 0.5 + 0.5;
+            const verticalScars = (crack1 > 0.92 || crack2 > 0.95) ? 0.68 : 1.0;
+            const mottle = Math.sin(u * 4.0 + v * 2.0) * 0.1 + Math.cos(u * 7.0 - v * 3.0) * 0.08;
+            const grit = (Math.abs((Math.sin(x * 37.17 + y * 91.53) * 14927.3) % 1) - 0.5) * 0.11;
+
+            const h = Math.min(1, Math.max(0, (plate * crevice * verticalScars) * 0.86 + mottle + grit + 0.12));
+            // 缝隙偏深褐暖黑，甲面偏沧桑黄褐
+            const shade = 74 + h * 138;
+            const dustWarm = Math.max(0, h - 0.55) * 28;
+
+            const idx = (y * size + x) * 4;
+            cImg.data[idx] = Math.min(255, shade * 1.06 + dustWarm * 0.7);
+            cImg.data[idx + 1] = Math.min(255, shade * 0.92 + dustWarm * 0.45);
+            cImg.data[idx + 2] = Math.min(255, shade * 0.76 + dustWarm * 0.2);
+            cImg.data[idx + 3] = 255;
+
+            const bv = Math.min(255, Math.max(0, h * 255));
+            bImg.data[idx] = bv; bImg.data[idx + 1] = bv; bImg.data[idx + 2] = bv; bImg.data[idx + 3] = 255;
+          }
+        }
+        cCtx.putImageData(cImg, 0, 0);
+        bCtx.putImageData(bImg, 0, 0);
+
+        const map = new THREE.CanvasTexture(cCanvas);
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.encoding = THREE.sRGBEncoding;
+        map.anisotropy = maxAniso;
+
+        const bumpMap = new THREE.CanvasTexture(bCanvas);
+        bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+        bumpMap.anisotropy = maxAniso;
+
+        return { map, bumpMap };
+      }
+
+      function createGlowTexture(inner, mid, outer) {
+        const size = 128;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+        g.addColorStop(0.0, inner);
+        g.addColorStop(0.28, mid);
+        g.addColorStop(0.68, outer);
+        g.addColorStop(1.0, 'rgba(255, 190, 80, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, size, size);
+        return new THREE.CanvasTexture(c);
+      }
+
+      function createDustTexture(r = 224, gC = 172, b = 98, aMax = 0.68) {
+        const size = 128;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+        g.addColorStop(0.0, `rgba(${r}, ${gC}, ${b}, ${aMax})`);
+        g.addColorStop(0.45, `rgba(${Math.max(0, r - 18)}, ${Math.max(0, gC - 22)}, ${Math.max(0, b - 18)}, ${aMax * 0.55})`);
+        g.addColorStop(0.8, `rgba(${Math.max(0, r - 42)}, ${Math.max(0, gC - 48)}, ${Math.max(0, b - 34)}, ${aMax * 0.14})`);
+        g.addColorStop(1.0, 'rgba(180, 126, 62, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, size, size);
+        return new THREE.CanvasTexture(c);
+      }
+
+      // 沙沟凹痕贴图（中间暗凹阴影，两侧轻微亮沙脊）
+      function createTrenchTexture() {
+        const size = 128;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, size, 0);
+        g.addColorStop(0.0, 'rgba(245, 212, 152, 0)');
+        g.addColorStop(0.18, 'rgba(245, 212, 152, 0.28)');
+        g.addColorStop(0.32, 'rgba(72, 42, 18, 0.52)');
+        g.addColorStop(0.5, 'rgba(46, 26, 10, 0.65)');
+        g.addColorStop(0.68, 'rgba(72, 42, 18, 0.52)');
+        g.addColorStop(0.82, 'rgba(245, 212, 152, 0.28)');
+        g.addColorStop(1.0, 'rgba(245, 212, 152, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, size, size);
+        return new THREE.CanvasTexture(c);
+      }
+
+      const sandTextures = createSandTextures();
+      const armorTextures = createWormArmorTextures();
+      const dustTex = createDustTexture(216, 162, 92, 0.72); // 更偏金棕、更厚实的沙浪烟雾
+      const stormDustTex = createDustTexture(198, 148, 86, 0.56);
+      const trenchTex = createTrenchTexture();
+      const sunHaloTex = createGlowTexture('rgba(255,252,235,0.95)', 'rgba(255,212,124,0.68)', 'rgba(235,148,54,0.18)');
+      const amberGlowTex = createGlowTexture('rgba(255,232,162,0.92)', 'rgba(245,172,58,0.44)', 'rgba(220,120,28,0.0)');
+
+      // 低垂炙热夕阳
+      const sunDir = new THREE.Vector3(-0.34, 0.16, -0.92).normalize();
+      const sunPos = sunDir.clone().multiplyScalar(360);
+      const sunHalo = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: sunHaloTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+      );
+      sunHalo.position.copy(sunPos);
+      sunHalo.scale.set(190, 190, 1);
+      scene.add(sunHalo);
+
+      const sunCore = new THREE.Mesh(
+        new THREE.SphereGeometry(19, 28, 28),
+        new THREE.MeshBasicMaterial({ color: 0xfffff2, fog: false, toneMapped: false })
+      );
+      sunCore.position.copy(sunPos);
+      scene.add(sunCore);
+
+      const hemiLight = new THREE.HemisphereLight(0xc2b8aa, 0x3b2c2a, 0.56);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffd088, 2.2);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 25;
+      dirLight.shadow.camera.far = 220;
+      const shSize = 46;
+      dirLight.shadow.camera.left = -shSize;
+      dirLight.shadow.camera.right = shSize;
+      dirLight.shadow.camera.top = shSize;
+      dirLight.shadow.camera.bottom = -shSize;
+      dirLight.shadow.bias = -0.00035;
+      dirLight.shadow.normalBias = 0.04;
+      scene.add(dirLight);
+      scene.add(dirLight.target);
+
+      // ============================================================
+      // 5. 大波浪沙丘 + 少量风化巨石尖碑 + 翻滚远方沙暴墙
+      // ============================================================
+      function getDuneHeight(x, z) {
+        const w1 = Math.sin(x * 0.024 + z * 0.015);
+        const ridge = (1.0 - Math.abs(w1)) * 1.95 - 0.98;
+        const w2 = Math.cos(z * 0.022 - x * 0.016);
+        const w3 = Math.sin((x + z) * 0.011);
+        return ridge * 3.1 + w2 * 2.7 + w3 * 1.6;
+      }
+
+      // 创建边缘风化破损、带横纹风化层的自然深色巨石尖碑 + 底部半埋碎石堆
+      function createWeatheredRockGeo(radiusBottom, height, seed) {
+        const geo = new THREE.CylinderGeometry(radiusBottom * 0.42, radiusBottom, height, 8, 8);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i);
+          const vy = pos.getY(i);
+          const vz = pos.getZ(i);
+          // 横纹风化层凹陷
+          const strata = Math.sin(vy * 2.1 + seed) * 0.14;
+          const n = Math.sin(vx * 1.9 + vy * 0.9 + seed) * 0.28 + Math.cos(vz * 2.1 - vy * 0.7 + seed * 1.7) * 0.24;
+          const scaleXZ = 1.0 + strata + (vy > height * 0.32 ? -0.18 : 0.08);
+          pos.setXYZ(i, (vx + n * 0.55) * scaleXZ, vy + (vy > height * 0.42 ? n * 1.4 : 0), (vz + n * 0.5) * scaleXZ);
+        }
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      function createBoulderGeo(radius, seed) {
+        const geo = new THREE.IcosahedronGeometry(radius, 1);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i);
+          const vy = pos.getY(i);
+          const vz = pos.getZ(i);
+          const k = 0.8 + 0.28 * Math.sin(vx * 2.3 + vy * 1.7 + seed) * Math.cos(vz * 2.1 - seed);
+          pos.setXYZ(i, vx * k * 1.2, vy * k * 0.72, vz * k);
+        }
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      const stormWallParticles = [];
+      function buildDesert() {
+        const size = CONFIG.arenaRadius * 4.8;
+        const geo = new THREE.PlaneGeometry(size, size, 160, 160);
+        geo.rotateX(-Math.PI / 2);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          pos.setY(i, getDuneHeight(pos.getX(i), pos.getZ(i)));
+        }
+        geo.computeVertexNormals();
+
+        const sandMesh = new THREE.Mesh(
+          geo,
+          new THREE.MeshStandardMaterial({
+            map: sandTextures.map,
+            bumpMap: sandTextures.bumpMap,
+            bumpScale: 0.14,
+            roughness: 0.98,
+            metalness: 0.0,
+            color: 0xf4d49e,
+          })
+        );
+        sandMesh.receiveShadow = true;
+        scene.add(sandMesh);
+
+        // 只在远方散落 8 处深褐风化巨石残骸，底部围上 2~3 块半埋碎石，完全融入沙丘
+        const rockMat = new THREE.MeshStandardMaterial({
+          color: 0x453425,
+          roughness: 0.98,
+          metalness: 0.02,
+          bumpMap: armorTextures.bumpMap,
+          bumpScale: 0.38,
+          flatShading: true,
+        });
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + 0.22;
+          const x = Math.cos(a) * (CONFIG.arenaRadius + 4);
+          const z = Math.sin(a) * (CONFIG.arenaRadius + 4);
+          const y = getDuneHeight(x, z);
+          const h = 11 + (i % 3) * 5.0;
+          const r = 2.8 + (i % 2) * 1.4;
+          const cluster = new THREE.Group();
+          cluster.position.set(x, y - 0.6, z);
+
+          const spire = new THREE.Mesh(createWeatheredRockGeo(r, h, i * 3.1), rockMat);
+          spire.position.set(0, h * 0.28 - 1.8, 0);
+          spire.rotation.set(((i % 3) - 1) * 0.14, a, ((i % 2) ? 1 : -1) * 0.12);
+          spire.castShadow = true;
+          spire.receiveShadow = true;
+          cluster.add(spire);
+
+          // 底部 3 块大小不一、半埋进沙子里的风化碎石堆
+          const boulderCount = 2 + (i % 2);
+          for (let b = 0; b < boulderCount; b++) {
+            const ba = a + b * 2.1 + 0.6;
+            const br = 1.15 + ((i + b) % 3) * 0.72;
+            const boulder = new THREE.Mesh(createBoulderGeo(br, i * 5 + b * 2.3), rockMat);
+            boulder.position.set(Math.cos(ba) * (r * 0.95 + br * 0.4), br * 0.15, Math.sin(ba) * (r * 0.95 + br * 0.4));
+            boulder.rotation.set(b * 0.7, ba, b * 0.4);
+            boulder.castShadow = true;
+            boulder.receiveShadow = true;
+            cluster.add(boulder);
+          }
+
+          scene.add(cluster);
+        }
+
+        // 远景缓缓翻滚的沙暴墙（明确又史诗的边界提示）
+        const stormCount = 340;
+        const stormGeo = new THREE.BufferGeometry();
+        const stormPos = new Float32Array(stormCount * 3);
+        for (let i = 0; i < stormCount; i++) {
+          const a = (i / stormCount) * Math.PI * 2;
+          const r = CONFIG.arenaRadius + 2 + (Math.random() - 0.5) * 9;
+          const sx = Math.cos(a) * r;
+          const sz = Math.sin(a) * r;
+          const sy = getDuneHeight(sx, sz) + 3.5 + Math.random() * 11;
+          stormPos[i * 3] = sx;
+          stormPos[i * 3 + 1] = sy;
+          stormPos[i * 3 + 2] = sz;
+          stormWallParticles.push({ a, r, baseY: sy, speed: 0.012 + Math.random() * 0.015 });
+        }
+        stormGeo.setAttribute('position', new THREE.BufferAttribute(stormPos, 3));
+        const stormPoints = new THREE.Points(
+          stormGeo,
+          new THREE.PointsMaterial({
+            map: stormDustTex,
+            color: 0xdca563,
+            size: 26,
+            transparent: true,
+            opacity: 0.36,
+            depthWrite: false,
+          })
+        );
+        scene.add(stormPoints);
+        stormWallParticles.geo = stormGeo;
+      }
+
+      buildDesert();
+
+      // ============================================================
+      // 6. 沙虫共享几何体：顺滑无锯齿甲节 + 圆锥收口尾巴 + 利齿深喉
+      // ============================================================
+      const visR = CONFIG.visualRadius;
+
+      function createWormHeadOuterGeo() {
+        const pts = [
+          new THREE.Vector2(visR * 0.99, -1.55),
+          new THREE.Vector2(visR * 1.01, -0.75),
+          new THREE.Vector2(visR * 0.98, 0.25),
+          new THREE.Vector2(visR * 0.88, 1.05),
+          new THREE.Vector2(visR * 0.72, 1.48),
+          new THREE.Vector2(visR * 0.62, 1.56),
+          new THREE.Vector2(visR * 0.50, 1.32),
+          new THREE.Vector2(visR * 0.34, 0.65),
+          new THREE.Vector2(visR * 0.14, -0.35),
+        ];
+        const geo = new THREE.LatheGeometry(pts, 36);
+        geo.rotateX(Math.PI / 2);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // 连续无缝弯曲皮肤管参数（加密至 30×92，曲线顺滑且叠甲立体）
+      const SKIN_RADIAL_SEGS = 30;
+      const SKIN_MAX_RINGS = 92;
+
+      function createContinuousSkinGeo() {
+        const vertCount = SKIN_MAX_RINGS * (SKIN_RADIAL_SEGS + 1);
+        const positions = new Float32Array(vertCount * 3);
+        const uvs = new Float32Array(vertCount * 2);
+        const indices = [];
+
+        for (let r = 0; r < SKIN_MAX_RINGS; r++) {
+          const v = r / 3.0; // 拉宽甲片节距，呈现厚重宽大的巨兽叠甲（告别细密斑马纹）
+          for (let s = 0; s <= SKIN_RADIAL_SEGS; s++) {
+            const u = s / SKIN_RADIAL_SEGS;
+            const idx = r * (SKIN_RADIAL_SEGS + 1) + s;
+            uvs[idx * 2] = u;
+            uvs[idx * 2 + 1] = v;
+          }
+        }
+        for (let r = 0; r < SKIN_MAX_RINGS - 1; r++) {
+          for (let s = 0; s < SKIN_RADIAL_SEGS; s++) {
+            const a = r * (SKIN_RADIAL_SEGS + 1) + s;
+            const b = a + 1;
+            const c = (r + 1) * (SKIN_RADIAL_SEGS + 1) + s;
+            const d = c + 1;
+            indices.push(a, c, b, b, c, d);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // 向内弯曲、尖锐微黄的《沙丘》风利齿
+      function createCurvedFangGeo() {
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, 0.24, -0.04),
+          new THREE.Vector3(0, 0.56, -0.18),
+        ]);
+        const geo = new THREE.TubeGeometry(curve, 6, 0.048, 5, false);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const py = pos.getY(i);
+          const t = Math.max(0, Math.min(1, py / 0.56));
+          const taper = 1.0 - t * 0.88;
+          pos.setX(i, pos.getX(i) * taper);
+          pos.setZ(i, pos.getZ(i) - (1 - taper) * 0.02);
+        }
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // 创建不反光、带干裂皱褶感的粗糙外唇
+      function createRoughLipGeo() {
+        const geo = new THREE.TorusGeometry(visR * 0.61, 0.145, 12, 36);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i);
+          const vy = pos.getY(i);
+          const vz = pos.getZ(i);
+          const a = Math.atan2(vy, vx);
+          const fold = 1.0 + 0.06 * Math.sin(a * 14.0) + 0.04 * Math.cos(a * 23.0);
+          pos.setXYZ(i, vx * fold, vy * fold, vz + 0.025 * Math.sin(a * 19.0));
+        }
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      // 带破损下摆锯齿的披风 alphaMap，让布料边缘自然破旧
+      function createTatteredCloakAlpha() {
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(42, 0);
+        ctx.lineTo(86, 0);
+        ctx.lineTo(124, 108);
+        ctx.lineTo(106, 126);
+        ctx.lineTo(94, 104);
+        ctx.lineTo(78, 128);
+        ctx.lineTo(62, 106);
+        ctx.lineTo(44, 126);
+        ctx.lineTo(28, 104);
+        ctx.lineTo(14, 124);
+        ctx.lineTo(4, 106);
+        ctx.closePath();
+        ctx.fill();
+        return new THREE.CanvasTexture(c);
+      }
+
+      const cloakAlphaTex = createTatteredCloakAlpha();
+      const headOuterGeo = createWormHeadOuterGeo();
+      const toothGeo = createCurvedFangGeo();
+      const mouthLipGeo = createRoughLipGeo();
+      const hookPoleGeo = new THREE.CylinderGeometry(0.036, 0.048, 0.72, 6);
+
+      // 香料能量光球（更精致的晶质核心+柔和外光晕）
+      const orbCrystalGeo = new THREE.SphereGeometry(0.24, 12, 12);
+      const orbShadowGlowGeo = new THREE.PlaneGeometry(1.9, 1.9);
+      orbShadowGlowGeo.rotateX(-Math.PI / 2);
+      const sparkGeo = new THREE.OctahedronGeometry(0.18, 0);
+      const trenchGeo = new THREE.PlaneGeometry(3.8, 2.4);
+      trenchGeo.rotateX(-Math.PI / 2);
+
+      // ============================================================
+      // 7. 游戏状态与技能输入（潜沙 S/↓、甩尾 Shift、冲刺 Space）
+      // ============================================================
+      const gameState = {
+        mode: 'menu',
+        elapsed: 0,
+        playElapsed: 0,
+        player: null,
+        worms: [],
+        orbs: [],
+        particles: [],
+        dustPuffs: [],
+        trenchMarks: [],
+        boostEnergy: 1,
+        kills: 0,
+        orbsEaten: 0,
+        steerInputKeys: 0,
+        mouseSteer: 0,
+        mouseActive: false,
+        boostPressed: false,
+        divePressed: false,
+        driftPressed: false,
+        lastHudTime: 0,
+        shakeTime: 0,
+        shakeAmp: 0,
+        camPos: new THREE.Vector3(0, 14, 24),
+        camLook: new THREE.Vector3(0, 0, 0),
+        camRoll: 0,
+        orbit: {
+          yaw: 2.38,
+          pitch: 0.22,
+          distance: 20.5,
+          targetYaw: 2.38,
+          targetPitch: 0.22,
+          targetDistance: 20.5,
+          dragging: false,
+          lastX: 0,
+          lastY: 0,
+          autoRotate: true,
+        },
+        camTransition: {
+          active: false,
+          t: 0,
+          duration: 0.95,
+          fromPos: new THREE.Vector3(),
+          fromLook: new THREE.Vector3(),
+        },
+      };
+
+      // 全局空中浮尘
+      const ambientDustCount = 260;
+      const ambientDustPos = new Float32Array(ambientDustCount * 3);
+      const ambientDustSpd = new Float32Array(ambientDustCount);
+      for (let i = 0; i < ambientDustCount; i++) {
+        ambientDustPos[i * 3] = (Math.random() - 0.5) * 200;
+        ambientDustPos[i * 3 + 1] = Math.random() * 26 + 0.8;
+        ambientDustPos[i * 3 + 2] = (Math.random() - 0.5) * 200;
+        ambientDustSpd[i] = 1.8 + Math.random() * 3.2;
+      }
+      const ambientDustGeo = new THREE.BufferGeometry();
+      ambientDustGeo.setAttribute('position', new THREE.BufferAttribute(ambientDustPos, 3));
+      scene.add(new THREE.Points(
+        ambientDustGeo,
+        new THREE.PointsMaterial({ map: stormDustTex, color: 0xf7dca2, size: 1.25, transparent: true, opacity: 0.36, depthWrite: false })
+      ));
+
+      function updateAmbientAndStorm(dt) {
+        const arr = ambientDustGeo.attributes.position.array;
+        for (let i = 0; i < ambientDustCount; i++) {
+          const i3 = i * 3;
+          arr[i3] += ambientDustSpd[i] * dt;
+          arr[i3 + 1] += Math.sin(gameState.elapsed * 0.7 + i) * 0.16 * dt;
+          arr[i3 + 2] -= ambientDustSpd[i] * 0.4 * dt;
+          if (arr[i3] > 100) arr[i3] = -100;
+          if (arr[i3 + 2] < -100) arr[i3 + 2] = 100;
+        }
+        ambientDustGeo.attributes.position.needsUpdate = true;
+
+        // 远景沙暴墙缓慢旋转翻涌
+        const sArr = stormWallParticles.geo.attributes.position.array;
+        for (let i = 0; i < stormWallParticles.length; i++) {
+          const sp = stormWallParticles[i];
+          sp.a += sp.speed * dt;
+          const sx = Math.cos(sp.a) * sp.r;
+          const sz = Math.sin(sp.a) * sp.r;
+          sArr[i * 3] = sx;
+          sArr[i * 3 + 1] = sp.baseY + Math.sin(gameState.elapsed * 0.8 + i) * 1.2;
+          sArr[i * 3 + 2] = sz;
+        }
+        stormWallParticles.geo.attributes.position.needsUpdate = true;
+      }
+
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      const keys = { left: false, right: false };
+      function updateKeySteer() {
+        gameState.steerInputKeys = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      }
+      function resetInputs() {
+        keys.left = false;
+        keys.right = false;
+        gameState.steerInputKeys = 0;
+        gameState.mouseSteer = 0;
+        gameState.mouseActive = false;
+        gameState.boostPressed = false;
+        gameState.divePressed = false;
+        gameState.driftPressed = false;
+        speedLinesEl.classList.remove('active');
+        boundaryVignetteEl.style.opacity = '0';
+        boundaryWarningEl.style.opacity = '0';
+      }
+
+      window.addEventListener('blur', resetInputs);
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (gameState.mode !== 'menu') return;
+        gameState.orbit.dragging = true;
+        gameState.orbit.autoRotate = false;
+        gameState.orbit.lastX = e.clientX;
+        gameState.orbit.lastY = e.clientY;
+        canvas.style.cursor = 'grabbing';
+      });
+      window.addEventListener('mouseup', () => {
+        gameState.orbit.dragging = false;
+        canvas.style.cursor = gameState.mode === 'menu' ? 'grab' : 'default';
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (gameState.mode === 'menu' && gameState.orbit.dragging) {
+          const dx = e.clientX - gameState.orbit.lastX;
+          const dy = e.clientY - gameState.orbit.lastY;
+          gameState.orbit.lastX = e.clientX;
+          gameState.orbit.lastY = e.clientY;
+          gameState.orbit.targetYaw -= dx * 0.0075;
+          gameState.orbit.targetPitch = Math.max(0.12, Math.min(1.08, gameState.orbit.targetPitch + dy * 0.006));
+          return;
+        }
+        if (gameState.mode !== 'playing') return;
+        const halfW = window.innerWidth * 0.5 || 1;
+        const norm = (e.clientX - halfW) / halfW;
+        const deadZone = 0.08;
+        if (Math.abs(norm) < deadZone) gameState.mouseSteer = 0;
+        else gameState.mouseSteer = Math.sign(norm) * Math.min(1, ((Math.abs(norm) - deadZone) / (1 - deadZone)) * 1.15);
+        gameState.mouseActive = true;
+      });
+      window.addEventListener('wheel', (e) => {
+        if (gameState.mode !== 'menu') return;
+        gameState.orbit.autoRotate = false;
+        gameState.orbit.targetDistance = Math.max(9.5, Math.min(46, gameState.orbit.targetDistance + e.deltaY * 0.022));
+      }, { passive: true });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'KeyA' || e.code === 'ArrowLeft') { keys.left = true; updateKeySteer(); }
+        else if (e.code === 'KeyD' || e.code === 'ArrowRight') { keys.right = true; updateKeySteer(); }
+        else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+          gameState.divePressed = true;
+          if (gameState.mode === 'playing') e.preventDefault();
+        } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          gameState.driftPressed = true;
+        } else if (e.code === 'Space') {
+          gameState.boostPressed = true;
+          if (gameState.mode === 'playing') e.preventDefault();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'KeyA' || e.code === 'ArrowLeft') { keys.left = false; updateKeySteer(); }
+        else if (e.code === 'KeyD' || e.code === 'ArrowRight') { keys.right = false; updateKeySteer(); }
+        else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+          // 从潜沙松开按键：触发破沙腾空跃起！
+          if (gameState.divePressed && gameState.mode === 'playing' && gameState.player && gameState.player.diveDepth > 0.35) {
+            triggerBreachJump(gameState.player);
+          }
+          gameState.divePressed = false;
+        } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          gameState.driftPressed = false;
+        } else if (e.code === 'Space') {
+          gameState.boostPressed = false;
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // 触发破沙腾空跃起 + 巨大金棕沙浪爆发 + 轻微镜头震动
+      function triggerBreachJump(worm) {
+        if (worm.jumpHeight > 0.25) return;
+        worm.jumpVel = 13.5 + worm.diveDepth * 5.0;
+        gameState.shakeTime = 0.26;
+        gameState.shakeAmp = 0.42;
+        const gy = getDuneHeight(worm.x, worm.z);
+        for (let i = 0; i < 18; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 4 + Math.random() * 10;
+          spawnDustPuff(
+            worm.x + Math.cos(a) * 1.4, gy + 0.5, worm.z + Math.sin(a) * 1.4,
+            4.2 + Math.random() * 2.2,
+            Math.cos(a) * spd, 4.0 + Math.random() * 4.5, Math.sin(a) * spd,
+            1.15 + Math.random() * 0.45, 0.72
+          );
+        }
+      }
+
+      // ============================================================
+      // 8. 深炭灰蒸馏服骑手（去台灯罩、自然下垂破损披风、深扎甲缝钩杆）
+      // ============================================================
+      function createRiderGroup(riderColor, cloakColor) {
+        const rider = new THREE.Group();
+        const suitMat = new THREE.MeshStandardMaterial({ color: riderColor, roughness: 0.92 });
+        const cloakMat = new THREE.MeshStandardMaterial({
+          color: cloakColor,
+          alphaMap: cloakAlphaTex,
+          alphaTest: 0.35,
+          roughness: 0.97,
+          side: THREE.DoubleSide,
+        });
+        const solidCloakMat = new THREE.MeshStandardMaterial({ color: cloakColor, roughness: 0.96 });
+        const hoodDarkMat = new THREE.MeshStandardMaterial({ color: 0x0e0a08, roughness: 0.95 });
+
+        const figure = new THREE.Group();
+        figure.rotation.x = 0.42; // 更有张力的前倾压风骑行姿势
+
+        // 微屈跨步双腿
+        const legGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.34, 8);
+        [-1, 1].forEach((side) => {
+          const leg = new THREE.Mesh(legGeo, suitMat);
+          leg.position.set(side * 0.15, 0.16, 0.0);
+          leg.rotation.z = -side * 0.2;
+          leg.rotation.x = -0.2;
+          leg.castShadow = true;
+          figure.add(leg);
+        });
+
+        // 紧贴身形的深色蒸馏服躯干 + 柔软肩部（彻底去掉圆锥“台灯罩”）
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.135, 0.46, 10), suitMat);
+        torso.scale.set(1.04, 1.0, 0.72);
+        torso.position.set(0, 0.48, 0);
+        torso.castShadow = true;
+        figure.add(torso);
+
+        const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.175, 10, 8), solidCloakMat);
+        shoulders.scale.set(1.18, 0.48, 0.74);
+        shoulders.position.set(0, 0.67, -0.02);
+        shoulders.castShadow = true;
+        figure.add(shoulders);
+
+        // 双臂向前拉紧钩索
+        const armGeo = new THREE.CylinderGeometry(0.038, 0.034, 0.38, 8);
+        armGeo.rotateX(Math.PI / 2 - 0.28);
+        [-1, 1].forEach((side) => {
+          const arm = new THREE.Mesh(armGeo, suitMat);
+          arm.position.set(side * 0.19, 0.6, 0.18);
+          arm.rotation.y = -side * 0.24;
+          figure.add(arm);
+        });
+
+        // 小巧深邃的尖兜帽剪影（深炭灰/旧褐，告别大白蒜头）
+        const faceShadow = new THREE.Mesh(new THREE.SphereGeometry(0.088, 8, 8), hoodDarkMat);
+        faceShadow.position.set(0, 0.82, 0.03);
+        figure.add(faceShadow);
+
+        const hoodMain = new THREE.Mesh(new THREE.SphereGeometry(0.128, 10, 8), solidCloakMat);
+        hoodMain.scale.set(0.92, 0.98, 1.18);
+        hoodMain.position.set(0, 0.85, -0.02);
+        hoodMain.castShadow = true;
+        figure.add(hoodMain);
+
+        const hoodTip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.25, 7), solidCloakMat);
+        hoodTip.position.set(0, 0.9, -0.17);
+        hoodTip.rotation.x = -1.2;
+        hoodTip.castShadow = true;
+        figure.add(hoodTip);
+
+        // 上窄下宽、边缘破损、顺着虫背自然垂下的软披风（告别水平硬木板）
+        const cloakGeo = new THREE.PlaneGeometry(0.76, 1.55, 6, 14);
+        cloakGeo.translate(0, -0.775, 0);
+        const cloakMesh = new THREE.Mesh(cloakGeo, cloakMat);
+        cloakMesh.position.set(0, 0.67, -0.12);
+        cloakMesh.rotation.x = 0.26; // 顺着背部自然往下垂，不水平翘在空中
+        cloakMesh.castShadow = true;
+        figure.add(cloakMesh);
+
+        const cloakBasePos = new Float32Array(cloakGeo.attributes.position.array);
+        rider.add(figure);
+        return { rider, cloakMesh, cloakBasePos, figure };
+      }
+
+      function buildRopeGeometry(hand, hook, sag) {
+        const mid = new THREE.Vector3().addVectors(hand, hook).multiplyScalar(0.5);
+        mid.y -= sag;
+        const curve = new THREE.CatmullRomCurve3([hand, mid, hook]);
+        return new THREE.TubeGeometry(curve, 12, 0.02, 6, false);
+      }
+
+      // ============================================================
+      // 8b. 真实骨骼模型 rider.glb 加载与动态骑乘姿态绑定
+      // ============================================================
+      let riderGlbTemplate = null;
+      const glbRiderTintCache = {};
+
+      function attachGlbHeadwrap(headBone, wrapHex = 0x7c6548) {
+        if (!headBone) return null;
+        const g = new THREE.Group();
+        const wrapMat = new THREE.MeshStandardMaterial({
+          color: wrapHex,
+          roughness: 0.99,
+          metalness: 0.0,
+        });
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(15.4, 16, 12), wrapMat);
+        crown.scale.set(0.98, 1.06, 1.15);
+        crown.position.set(0, 10.6, 1.4);
+        crown.castShadow = true;
+        g.add(crown);
+        const band1 = new THREE.Mesh(new THREE.TorusGeometry(13.6, 2.4, 7, 18), wrapMat);
+        band1.rotation.x = Math.PI / 2 - 0.14;
+        band1.position.set(0, 11.4, 1.2);
+        g.add(band1);
+        const neckCloth = new THREE.Mesh(new THREE.CylinderGeometry(11.4, 11.6, 11.8, 12), wrapMat);
+        neckCloth.position.set(0, 1.2, 0.2);
+        g.add(neckCloth);
+        headBone.add(g);
+        return g;
+      }
+
+      function setGlbBoneOffset(glb, name, rx, ry, rz) {
+        const b = glb.bones[name];
+        const q0 = glb.baseQuats[name];
+        if (!b || !q0) return;
+        const qOff = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ'));
+        b.quaternion.copy(q0).multiply(qOff);
+      }
+
+      function makeStraightCableGeo(p1, p2, r = 0.015) {
+        const d = new THREE.Vector3().subVectors(p2, p1);
+        const len = Math.max(d.length(), 0.001);
+        const geo = new THREE.CylinderGeometry(r, r, len, 6);
+        const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
+        const m = new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, 1));
+        geo.applyMatrix4(m);
+        return geo;
+      }
+
+      function updateGlbRiderPose(worm, time) {
+        const glb = worm.glbRider;
+        if (!glb) return;
+        const steer = worm.steerValue || 0;
+        const driftMul = worm.drifting ? 1.55 : 1.0;
+        const boostLean = worm.boosting ? 0.14 : 0.0;
+        const breath = Math.sin(time * 2.4 + worm.phase) * 0.02;
+        const leanRad = 0.34 + boostLean;
+        const bankRad = steer * 0.24 * driftMul;
+        const crouch = 1.0;
+        const spread = 1.0;
+
+        Object.keys(glb.bones).forEach((k) => {
+          if (glb.baseQuats[k]) glb.bones[k].quaternion.copy(glb.baseQuats[k]);
+        });
+
+        glb.root.position.set(0, visR * 0.88 - 0.14 + breath * 0.25, -0.34);
+        glb.root.rotation.set(0, 0, -bankRad * 0.48);
+
+        setGlbBoneOffset(glb, 'Spine', leanRad * 0.55 + breath, 0, bankRad * 0.25);
+        setGlbBoneOffset(glb, 'Spine1', leanRad * 0.45, 0, bankRad * 0.15);
+        setGlbBoneOffset(glb, 'Neck', -leanRad * 0.35, 0, -bankRad * 0.15);
+        setGlbBoneOffset(glb, 'Head', -leanRad * 0.42, -steer * 0.25, 0);
+
+        setGlbBoneOffset(glb, 'LeftUpLeg', -0.68 * crouch, 0.22 * spread, -0.36 * spread);
+        setGlbBoneOffset(glb, 'LeftLeg', 0.88 * crouch, 0, 0);
+        setGlbBoneOffset(glb, 'LeftFoot', -0.2 * crouch, 0, 0.18 * spread);
+
+        setGlbBoneOffset(glb, 'RightUpLeg', -0.44 * crouch, -0.24 * spread, 0.42 * spread);
+        setGlbBoneOffset(glb, 'RightLeg', 0.62 * crouch, 0, 0);
+        setGlbBoneOffset(glb, 'RightFoot', -0.16 * crouch, 0, -0.2 * spread);
+
+        setGlbBoneOffset(glb, 'LeftArm', 0.72, 0.18, 0.62 + Math.max(0, bankRad) * 0.2);
+        setGlbBoneOffset(glb, 'LeftForeArm', 0.22, 0, 0.42);
+        setGlbBoneOffset(glb, 'RightArm', 0.72, -0.18, 0.62 + Math.min(0, bankRad) * 0.2);
+        setGlbBoneOffset(glb, 'RightForeArm', 0.22, 0, 0.42);
+
+        ['Index', 'Middle', 'Ring', 'Pinky'].forEach((f) => {
+          setGlbBoneOffset(glb, 'LeftHand' + f + '1', 0.95, 0, 0);
+          setGlbBoneOffset(glb, 'LeftHand' + f + '2', 1.05, 0, 0);
+          setGlbBoneOffset(glb, 'RightHand' + f + '1', 0.95, 0, 0);
+          setGlbBoneOffset(glb, 'RightHand' + f + '2', 1.05, 0, 0);
+        });
+
+        // 钢索实时跟随双手骨骼与虫头钩点（不交叉！）
+        worm.headGroup.updateMatrixWorld(true);
+        const lhWorld = new THREE.Vector3();
+        const rhWorld = new THREE.Vector3();
+        const bL = glb.bones['LeftHandMiddle1'] || glb.bones['LeftHand'];
+        const bR = glb.bones['RightHandMiddle1'] || glb.bones['RightHand'];
+        if (bL && bR) {
+          bL.getWorldPosition(lhWorld);
+          bR.getWorldPosition(rhWorld);
+          const lhLocal = worm.headGroup.worldToLocal(lhWorld);
+          const rhLocal = worm.headGroup.worldToLocal(rhWorld);
+          worm.leftRopeMesh.geometry.dispose();
+          worm.leftRopeMesh.geometry = makeStraightCableGeo(lhLocal, worm.rightHook, 0.014);
+          worm.rightRopeMesh.geometry.dispose();
+          worm.rightRopeMesh.geometry = makeStraightCableGeo(rhLocal, worm.leftHook, 0.014);
+        }
+      }
+
+      function upgradeWormToGlbRider(worm) {
+        if (!riderGlbTemplate || worm.glbRider || !THREE.SkeletonUtils) return;
+        const model = THREE.SkeletonUtils.clone(riderGlbTemplate);
+        model.rotation.y = Math.PI;
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const scale = 1.42 / Math.max(size.y, 0.001);
+        model.scale.setScalar(scale);
+
+        const bones = {};
+        const baseQuats = {};
+        const tintColor = worm.isPlayer ? 0x3b3835 : (worm.dotColor || worm.color);
+        model.traverse((obj) => {
+          if (obj.isBone) {
+            const shortName = obj.name.replace(/^mixamorig:?/, '');
+            bones[shortName] = obj;
+            baseQuats[shortName] = obj.quaternion.clone();
+          }
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (obj.material) {
+              const cloneMat = obj.material.clone();
+              if (cloneMat.color) {
+                cloneMat.color.setHex(tintColor);
+              }
+              if (typeof cloneMat.roughness === 'number') cloneMat.roughness = 0.9;
+              if (typeof cloneMat.metalness === 'number') cloneMat.metalness = 0.12;
+              obj.material = cloneMat;
+            }
+          }
+        });
+
+        attachGlbHeadwrap(bones['Head'], worm.isPlayer ? 0x3b332b : (worm.accentColor || 0x5c4a38));
+
+        const holder = new THREE.Group();
+        holder.add(model);
+        worm.headGroup.add(holder);
+
+        // 隐藏旧的简易代码小人和披风
+        if (worm.procRider) worm.procRider.visible = false;
+
+        worm.glbRider = { root: holder, model, bones, baseQuats };
+        updateGlbRiderPose(worm, 0);
+      }
+
+      if (THREE.GLTFLoader && THREE.SkeletonUtils) {
+        const gltfLoader = new THREE.GLTFLoader();
+        gltfLoader.load(
+          './rider.glb?t=' + Date.now(),
+          (gltf) => {
+            riderGlbTemplate = gltf.scene;
+            if (gameState && Array.isArray(gameState.worms)) {
+              gameState.worms.forEach((w) => upgradeWormToGlbRider(w));
+            }
+          },
+          undefined,
+          () => {
+            console.info('提示：未加载到 rider.glb（若直接双击打开文件会被浏览器拦截），已自动回退为内置简易骑手。请运行 启动游戏.bat 以加载真实骨骼人物。');
+          }
+        );
+      }
+
+      // ============================================================
+      // 9. 创建无缝连续表皮巨型沙虫（深黑喉洞 + 弯曲黄牙 + 深扎钩杆）
+      // ============================================================
+      function createWorm(options) {
+        const { name, isPlayer, color, accentColor, dotColor, riderColor, cloakColor, x, z, angle } = options;
+
+        const group = new THREE.Group();
+        worldGroup.add(group);
+
+        const hideMat = new THREE.MeshStandardMaterial({
+          color,
+          map: armorTextures.map,
+          bumpMap: armorTextures.bumpMap,
+          bumpScale: 0.26,
+          roughness: 0.94,
+          metalness: 0.03,
+        });
+        // 粗糙干裂、不反光的暗褐外唇
+        const lipMat = new THREE.MeshStandardMaterial({
+          color: 0x3b241a,
+          bumpMap: armorTextures.bumpMap,
+          bumpScale: 0.34,
+          roughness: 0.96,
+          metalness: 0.0,
+        });
+        // 纯黑吸光深渊内喉
+        const throatMat = new THREE.MeshBasicMaterial({ color: 0x020101, side: THREE.DoubleSide });
+        // 略微发黄的旧象牙弯齿（降低刺眼白度，贴近沧桑巨兽质感）
+        const toothMat = new THREE.MeshStandardMaterial({ color: 0xc2aa84, roughness: 0.82, metalness: 0.02 });
+        const ropeMat = new THREE.MeshBasicMaterial({ color: 0x16110c });
+
+        const headGroup = new THREE.Group();
+        const headMesh = new THREE.Mesh(headOuterGeo, hideMat);
+        headMesh.castShadow = true;
+        headMesh.receiveShadow = true;
+        headGroup.add(headMesh);
+
+        // 深邃纯黑喇叭口内衬喉管（彻底杜绝任何浅米色圆片顶进嘴里！）
+        const throatTube = new THREE.Mesh(
+          new THREE.CylinderGeometry(visR * 0.49, visR * 0.22, 2.35, 24, 1, true),
+          throatMat
+        );
+        throatTube.rotation.x = Math.PI / 2;
+        throatTube.position.set(0, 0, 0.24);
+        headGroup.add(throatTube);
+
+        const abyssBack = new THREE.Mesh(new THREE.CircleGeometry(visR * 0.24, 20), throatMat);
+        abyssBack.position.set(0, 0, -0.92);
+        headGroup.add(abyssBack);
+
+        // 干裂粗糙的暗褐色外唇
+        const lip = new THREE.Mesh(mouthLipGeo, lipMat);
+        lip.position.set(0, 0, 1.48);
+        headGroup.add(lip);
+
+        // 三圈密密麻麻、略微发黄并向喉内弯曲的利齿
+        [
+          { count: 32, r: visR * 0.56, z: 1.38, scale: 1.0 },
+          { count: 28, r: visR * 0.46, z: 1.04, scale: 0.85 },
+          { count: 22, r: visR * 0.36, z: 0.68, scale: 0.7 },
+        ].forEach((ring) => {
+          for (let t = 0; t < ring.count; t++) {
+            const a = (t / ring.count) * Math.PI * 2;
+            const tooth = new THREE.Mesh(toothGeo, toothMat);
+            tooth.position.set(Math.cos(a) * ring.r, Math.sin(a) * ring.r, ring.z);
+            tooth.rotation.z = a + Math.PI * 0.5;
+            tooth.rotation.x = -0.25;
+            tooth.scale.setScalar(ring.scale);
+            headGroup.add(tooth);
+          }
+        });
+
+        // 两根深深扎进虫头背甲缝隙里、向后倾斜的短钩杆（收近虫背，甩尾压弯也不外露！）
+        const leftHookTop = new THREE.Vector3(-visR * 0.48, visR * 0.82, 0.72);
+        const rightHookTop = new THREE.Vector3(visR * 0.48, visR * 0.82, 0.72);
+        [leftHookTop, rightHookTop].forEach((hp, idx) => {
+          const pole = new THREE.Mesh(hookPoleGeo, ropeMat);
+          pole.position.set(hp.x * 0.94, hp.y - 0.34, hp.z - 0.14);
+          pole.rotation.z = idx === 0 ? 0.3 : -0.3;
+          pole.rotation.x = -0.45; // 斜着深扎进背甲缝里
+          headGroup.add(pole);
+        });
+
+        const { rider, cloakMesh, cloakBasePos, figure } = createRiderGroup(riderColor, cloakColor);
+        const riderPos = new THREE.Vector3(0, visR * 0.88, -0.34);
+        rider.position.copy(riderPos);
+        headGroup.add(rider);
+
+        const leftHand = new THREE.Vector3(-0.22, riderPos.y + 0.48, riderPos.z + 0.44);
+        const rightHand = new THREE.Vector3(0.22, riderPos.y + 0.48, riderPos.z + 0.44);
+        const leftRopeMesh = new THREE.Mesh(buildRopeGeometry(leftHand, leftHookTop, 0.16), ropeMat);
+        const rightRopeMesh = new THREE.Mesh(buildRopeGeometry(rightHand, rightHookTop, 0.16), ropeMat);
+        headGroup.add(leftRopeMesh);
+        headGroup.add(rightRopeMesh);
+
+        group.add(headGroup);
+
+        // 一整条连续无缝的动态弯曲表皮网格！
+        const skinGeo = createContinuousSkinGeo();
+        const skinMesh = new THREE.Mesh(skinGeo, hideMat);
+        skinMesh.castShadow = true;
+        skinMesh.receiveShadow = true;
+        skinMesh.frustumCulled = false; // 动态更新顶点，关闭视锥裁剪防止闪烁
+        group.add(skinMesh);
+
+        // 潜沙时沿整条沙虫身体轨迹实时拱起的“长条沙脊波纹”（不再只是一个孤零零的小圆包！）
+        const diveWakeGeo = createContinuousSkinGeo();
+        const diveWakeMat = new THREE.MeshStandardMaterial({
+          color: 0xe3b978,
+          map: sandTextures.map,
+          bumpMap: sandTextures.bumpMap,
+          bumpScale: 0.24,
+          roughness: 0.98,
+          metalness: 0.0,
+        });
+        const diveWakeMesh = new THREE.Mesh(diveWakeGeo, diveWakeMat);
+        diveWakeMesh.visible = false;
+        diveWakeMesh.castShadow = true;
+        diveWakeMesh.receiveShadow = true;
+        diveWakeMesh.frustumCulled = false;
+        group.add(diveWakeMesh);
+
+        let labelEl = null;
+        if (!isPlayer) {
+          labelEl = document.createElement('div');
+          labelEl.className = 'ai-tag';
+          const hex = '#' + (dotColor || color).toString(16).padStart(6, '0');
+          labelEl.innerHTML = `<span class="ai-dot" style="background:${hex};color:${hex}"></span><span>${name}</span>`;
+          aiLabelsEl.appendChild(labelEl);
+        }
+
+        const history = [];
+        const initSteps = 320;
+        const stepLen = 0.28;
+        const dirX = Math.sin(angle);
+        const dirZ = Math.cos(angle);
+        for (let i = 0; i < initSteps; i++) {
+          history.push({ x: x - dirX * stepLen * i, z: z - dirZ * stepLen * i, angle, yOff: 0 });
+        }
+
+        const worm = {
+          name, isPlayer, color, accentColor, dotColor: dotColor || color,
+          alive: true, x, z, angle, length: CONFIG.startLength,
+          steerValue: 0, diveDepth: 0, jumpHeight: 0, jumpVel: 0,
+          drifting: false, boosting: false,
+          group, headGroup, skinGeo, skinMesh, diveWakeGeo, diveWakeMesh, diveWakeMat, bodyPositions: [],
+          hideMat, lipMat, toothMat, ropeMat,
+          leftHand, rightHand, leftHook: leftHookTop, rightHook: rightHookTop,
+          leftRopeMesh, rightRopeMesh, cloakMesh, cloakBasePos, riderFigure: figure,
+          procRider: rider, glbRider: null,
+          labelEl, history,
+          aiTimer: Math.random() * 1.5, aiWanderAngle: angle,
+          phase: Math.random() * Math.PI * 2, lastRopeSteer: 99, trenchAcc: 0,
+        };
+
+        if (riderGlbTemplate) {
+          upgradeWormToGlbRider(worm);
+        }
+
+        syncWormBodyMeshes(worm);
+        updateWormVisuals(worm, 0);
+        return worm;
+      }
+
+      function syncWormBodyMeshes(worm) {
+        const targetCount = Math.min(
+          CONFIG.maxSegments,
+          Math.max(6, Math.floor(worm.length / CONFIG.segmentSpacing))
+        );
+        while (worm.bodyPositions.length < targetCount) {
+          worm.bodyPositions.push({ x: worm.x, y: getDuneHeight(worm.x, worm.z), z: worm.z });
+        }
+        worm.activeSegments = targetCount;
+      }
+
+      const DIVE_MAX_DEPTH = 4.45; // 潜沙最大下潜深度（足够让整条沙虫+骑手完全钻进沙面下方不穿模）
+
+      function updateWormVisuals(worm, time) {
+        const headFwdX = Math.sin(worm.angle);
+        const headFwdZ = Math.cos(worm.angle);
+        const hFront = getDuneHeight(worm.x + headFwdX * 1.4, worm.z + headFwdZ * 1.4);
+        const hBack = getDuneHeight(worm.x - headFwdX * 1.4, worm.z - headFwdZ * 1.4);
+        const terrainPitch = -Math.atan2(hFront - hBack, 2.8);
+        const jumpPitch = -worm.jumpVel * 0.032 + worm.diveDepth * 0.58;
+
+        const verticalOffset = worm.jumpHeight - worm.diveDepth * DIVE_MAX_DEPTH;
+        const headGroundY = getDuneHeight(worm.x, worm.z);
+        const headY = headGroundY + visR * 0.42 + verticalOffset;
+        worm.headGroup.position.set(worm.x, headY, worm.z);
+        worm.headGroup.rotation.order = 'YXZ';
+        worm.headGroup.rotation.set(
+          terrainPitch * 0.78 + jumpPitch,
+          worm.angle,
+          -worm.steerValue * (worm.drifting ? 0.26 : 0.09)
+        );
+
+        // (长条沙脊波纹在下面与 skinGeo 同步更新，精确贴合整条虫身曲线！)
+
+        // 优先更新真实骨骼 rider.glb 骑手与钢索；若未加载则回退简易代码小人与披风
+        if (worm.glbRider) {
+          updateGlbRiderPose(worm, time);
+        } else {
+          // 连续布料披风随风柔和波动，转向时向反方向甩动
+          if (worm.cloakMesh && worm.cloakBasePos) {
+            const posAttr = worm.cloakMesh.geometry.attributes.position;
+            const arr = posAttr.array;
+            const base = worm.cloakBasePos;
+            const windFreq = worm.boosting ? 18 : worm.drifting ? 14 : 9;
+            const windAmp = worm.boosting ? 0.24 : 0.13;
+            for (let v = 0; v < posAttr.count; v++) {
+              const i3 = v * 3;
+              const bx = base[i3];
+              const by = base[i3 + 1]; // 0 在肩部，-1.65 在下摆
+              const bz = base[i3 + 2];
+              const distFrac = Math.min(1, Math.abs(by) / 1.65);
+              const wave = Math.sin(time * windFreq - distFrac * 5.2 + worm.phase) * windAmp * distFrac;
+              const flutter = Math.cos(time * windFreq * 1.4 + bx * 4.0 + distFrac * 3.0) * windAmp * 0.35 * distFrac;
+              arr[i3] = bx - worm.steerValue * 0.42 * distFrac * distFrac + flutter * 0.6;
+              arr[i3 + 1] = by;
+              arr[i3 + 2] = bz + wave;
+            }
+            posAttr.needsUpdate = true;
+          }
+
+          // 转弯时一侧绷直、另一侧略松下垂
+          if (Math.abs(worm.steerValue - worm.lastRopeSteer) > 0.08) {
+            worm.lastRopeSteer = worm.steerValue;
+            const leftSag = worm.steerValue < -0.1 ? 0.04 : 0.22 + Math.max(0, worm.steerValue) * 0.14;
+            const rightSag = worm.steerValue > 0.1 ? 0.04 : 0.22 + Math.max(0, -worm.steerValue) * 0.14;
+            worm.leftRopeMesh.geometry.dispose();
+            worm.leftRopeMesh.geometry = buildRopeGeometry(worm.leftHand, worm.leftHook, leftSag);
+            worm.rightRopeMesh.geometry.dispose();
+            worm.rightRopeMesh.geometry = buildRopeGeometry(worm.rightHand, worm.rightHook, rightSag);
+          }
+        }
+
+        // 沿着整条爬行路线实时捏出连续无缝表皮（绝不会裂开或露内芯！）
+        const posArr = worm.skinGeo.attributes.position.array;
+        const hist = worm.history;
+        const bodyLen = Math.max(11, Math.min(48, worm.length * 0.92));
+        const neckStartDist = 1.42; // 严格从虫头后颈开始，绝不会顶进嘴里！
+
+        const centerPts = [];
+        const wakePts = [];
+        let anySubmerged = false;
+        let histIdx = 0;
+        let accDist = 0;
+        for (let r = 0; r < SKIN_MAX_RINGS; r++) {
+          const frac = r / (SKIN_MAX_RINGS - 1);
+          const targetDist = neckStartDist + frac * bodyLen;
+          while (histIdx < hist.length - 1 && accDist < targetDist) {
+            const p0 = hist[histIdx];
+            const p1 = hist[histIdx + 1];
+            accDist += Math.hypot(p1.x - p0.x, p1.z - p0.z);
+            histIdx++;
+          }
+          const pt = hist[Math.min(histIdx, hist.length - 1)];
+          const sway = Math.sin(time * 5.0 - frac * 11.0 + worm.phase) * 0.1 * frac;
+          const sx = pt.x + Math.cos(pt.angle) * sway;
+          const sz = pt.z - Math.sin(pt.angle) * sway;
+
+          // 像移动山岭一样从头到尾顺滑变细（告别“老鼠尾巴”）
+          let baseScale;
+          if (frac < 0.88) {
+            baseScale = 1.0 - Math.pow(frac / 0.88, 1.35) * 0.56;
+          } else {
+            const tt = (frac - 0.88) / 0.12;
+            baseScale = 0.44 * Math.max(0.02, Math.cos(tt * Math.PI * 0.5));
+          }
+          // 真正的 3D 叠瓦锯齿铠甲起伏（后缘微翘，前缘深嵌进上一节阴影缝里！）
+          const plateSaw = ((r % 3) === 0 ? -0.055 : (r % 3) === 1 ? 0.042 : 0.018);
+          const ridgeMod = 1.0 + plateSaw;
+          const radius = visR * baseScale * ridgeMod;
+
+          // 头部衔接处跟着头颈俯仰自然过渡
+          const yBlend = Math.max(0, 1 - frac * 5.0);
+          const curYOff = pt.yOff || 0;
+          const groundYHere = getDuneHeight(sx, sz);
+          const terrainY = groundYHere + visR * baseScale * 0.42 + curYOff;
+          const sy = terrainY * (1 - yBlend) + (headY - 0.04) * yBlend;
+          centerPts.push({ x: sx, y: sy, z: sz, radius });
+
+          // 计算对应沙面上的“潜沙长条沙脊波纹”（只要这一段潜入沙下，就在沙面拱起蜿蜒沙脊！）
+          const subFactor = Math.max(0, Math.min(1, (-curYOff - 0.15) / 1.8));
+          if (subFactor > 0.08) anySubmerged = true;
+          const rippleWave = 0.88 + 0.18 * Math.sin(time * 9.0 - frac * 18.0 + worm.phase);
+          const wakeRadius = subFactor > 0.02
+            ? visR * baseScale * (0.95 + 0.35 * subFactor) * rippleWave
+            : 0.001;
+          // 稍微压进沙面里形成半圆拱形的长条沙浪
+          const wakeY = groundYHere - 0.35 + 0.55 * subFactor * rippleWave * baseScale;
+          wakePts.push({ x: sx, y: wakeY, z: sz, radius: wakeRadius });
+        }
+
+        // 更新碰撞点数组
+        for (let i = 0; i < worm.activeSegments; i++) {
+          const ci = Math.min(SKIN_MAX_RINGS - 1, Math.floor((i / Math.max(1, worm.activeSegments - 1)) * (SKIN_MAX_RINGS - 1)));
+          const cp = centerPts[ci];
+          worm.bodyPositions[i].x = cp.x;
+          worm.bodyPositions[i].y = cp.y;
+          worm.bodyPositions[i].z = cp.z;
+        }
+
+        // 为每个截面计算稳定的右向量与上向量，并写入顶点
+        const upVec = new THREE.Vector3(0, 1, 0);
+        const tangent = new THREE.Vector3();
+        const right = new THREE.Vector3();
+        const ringUp = new THREE.Vector3();
+
+        for (let r = 0; r < SKIN_MAX_RINGS; r++) {
+          const cur = centerPts[r];
+          const prev = centerPts[Math.max(0, r - 1)];
+          const next = centerPts[Math.min(SKIN_MAX_RINGS - 1, r + 1)];
+          tangent.set(next.x - prev.x, next.y - prev.y, next.z - prev.z);
+          if (tangent.lengthSq() < 1e-6) tangent.set(0, 0, 1);
+          tangent.normalize();
+          right.crossVectors(tangent, upVec);
+          if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+          right.normalize();
+          ringUp.crossVectors(right, tangent).normalize();
+
+          for (let s = 0; s <= SKIN_RADIAL_SEGS; s++) {
+            const theta = (s / SKIN_RADIAL_SEGS) * Math.PI * 2;
+            const cosT = Math.cos(theta);
+            const sinT = Math.sin(theta);
+            const vIdx = (r * (SKIN_RADIAL_SEGS + 1) + s) * 3;
+            posArr[vIdx] = cur.x + (right.x * cosT + ringUp.x * sinT) * cur.radius;
+            posArr[vIdx + 1] = cur.y + (right.y * cosT + ringUp.y * sinT) * cur.radius;
+            posArr[vIdx + 2] = cur.z + (right.z * cosT + ringUp.z * sinT) * cur.radius;
+          }
+        }
+        worm.skinGeo.attributes.position.needsUpdate = true;
+        worm.skinGeo.computeVertexNormals();
+
+        // 更新潜沙时的连续长条沙脊网格（回头也能清清楚楚看到整条虫身在沙里穿梭！）
+        if (worm.diveWakeMesh) {
+          worm.diveWakeMesh.visible = anySubmerged;
+          if (anySubmerged) {
+            const wArr = worm.diveWakeGeo.attributes.position.array;
+            for (let r = 0; r < SKIN_MAX_RINGS; r++) {
+              const cur = wakePts[r];
+              const prev = wakePts[Math.max(0, r - 1)];
+              const next = wakePts[Math.min(SKIN_MAX_RINGS - 1, r + 1)];
+              tangent.set(next.x - prev.x, next.y - prev.y, next.z - prev.z);
+              if (tangent.lengthSq() < 1e-6) tangent.set(0, 0, 1);
+              tangent.normalize();
+              right.crossVectors(tangent, upVec);
+              if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+              right.normalize();
+              ringUp.crossVectors(right, tangent).normalize();
+
+              for (let s = 0; s <= SKIN_RADIAL_SEGS; s++) {
+                const theta = (s / SKIN_RADIAL_SEGS) * Math.PI * 2;
+                const cosT = Math.cos(theta);
+                const sinT = Math.sin(theta);
+                const vIdx = (r * (SKIN_RADIAL_SEGS + 1) + s) * 3;
+                wArr[vIdx] = cur.x + right.x * cosT * cur.radius * 1.15;
+                wArr[vIdx + 1] = cur.y + ringUp.y * sinT * cur.radius * 0.45;
+                wArr[vIdx + 2] = cur.z + right.z * cosT * cur.radius * 1.15;
+              }
+            }
+            worm.diveWakeGeo.attributes.position.needsUpdate = true;
+            worm.diveWakeGeo.computeVertexNormals();
+          }
+        }
+      }
+
+      // ============================================================
+      // 10. 温暖连贯的香料能量光球 + 沙沟印记 + 厚重金棕沙浪
+      // ============================================================
+      let orbCluster = { x: 0, z: 0, rem: 0 };
+      function pickClusterPos() {
+        if (orbCluster.rem <= 0) {
+          const r = Math.sqrt(Math.random()) * (CONFIG.arenaRadius - 18);
+          const a = Math.random() * Math.PI * 2;
+          orbCluster.x = Math.cos(a) * r;
+          orbCluster.z = Math.sin(a) * r;
+          orbCluster.rem = 6 + Math.floor(Math.random() * 5);
+        }
+        orbCluster.rem -= 1;
+        const a = Math.random() * Math.PI * 2;
+        const d = 1.4 + Math.random() * 5.0;
+        return { x: orbCluster.x + Math.cos(a) * d, z: orbCluster.z + Math.sin(a) * d };
+      }
+
+      function spawnOrb(x, z, value = 1.6, isBig = false) {
+        if (x === undefined || z === undefined) {
+          const pt = pickClusterPos();
+          x = pt.x; z = pt.z;
+        }
+        const dist = Math.hypot(x, z);
+        if (dist > CONFIG.arenaRadius - 6) {
+          const k = (CONFIG.arenaRadius - 6) / dist;
+          x *= k; z *= k;
+        }
+
+        const group = new THREE.Group();
+        const crystalMat = new THREE.MeshBasicMaterial({
+          color: isBig ? 0xffd268 : 0xffb848,
+          toneMapped: false,
+        });
+        const core = new THREE.Mesh(orbCrystalGeo, crystalMat);
+        core.scale.setScalar(isBig ? 1.55 : 0.98);
+        group.add(core);
+
+        const haloMat = new THREE.SpriteMaterial({
+          map: amberGlowTex,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: isBig ? 0.92 : 0.72,
+        });
+        const halo = new THREE.Sprite(haloMat);
+        const baseHalo = isBig ? 2.6 : 1.65;
+        halo.scale.set(baseHalo, baseHalo, 1);
+        group.add(halo);
+
+        const groundY = getDuneHeight(x, z);
+        const baseY = groundY + (isBig ? 0.95 : 0.72);
+        group.position.set(x, baseY, z);
+        worldGroup.add(group);
+
+        const decalMat = new THREE.MeshBasicMaterial({
+          map: amberGlowTex,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: isBig ? 0.62 : 0.42,
+        });
+        const decal = new THREE.Mesh(orbShadowGlowGeo, decalMat);
+        decal.position.set(x, groundY + 0.08, z);
+        decal.scale.setScalar(isBig ? 1.35 : 0.9);
+        worldGroup.add(decal);
+
+        gameState.orbs.push({
+          group, crystal: core, halo, decal, crystalMat, haloMat, decalMat,
+          baseHalo, x, z, baseY, value, isBig,
+          phase: Math.random() * Math.PI * 2,
+          rotSpeed: 1.4 + Math.random() * 1.4,
+        });
+      }
+
+      function removeOrbAt(i) {
+        const o = gameState.orbs[i];
+        worldGroup.remove(o.group);
+        worldGroup.remove(o.decal);
+        o.crystalMat.dispose();
+        o.haloMat.dispose();
+        o.decalMat.dispose();
+        gameState.orbs.splice(i, 1);
+      }
+
+      // 在沙丘上留下慢慢淡掉的“犁地凹痕”
+      function spawnTrenchMark(worm) {
+        if (worm.jumpHeight > 0.4 || gameState.trenchMarks.length > 140) return;
+        const gy = getDuneHeight(worm.x, worm.z);
+        const mat = new THREE.MeshBasicMaterial({
+          map: trenchTex,
+          transparent: true,
+          opacity: worm.diveDepth > 0.2 ? 0.85 : 0.62,
+          depthWrite: false,
+        });
+        const mesh = new THREE.Mesh(trenchGeo, mat);
+        mesh.position.set(worm.x, gy + 0.1, worm.z);
+        mesh.rotation.y = worm.angle;
+        worldGroup.add(mesh);
+        gameState.trenchMarks.push({ mesh, mat, age: 0, life: 5.5, baseOp: mat.opacity });
+      }
+
+      function spawnDustPuff(x, y, z, size = 3.2, vx = 0, vy = 2.0, vz = 0, life = 1.25, opacity = 0.64) {
+        if (gameState.dustPuffs.length > 320) return;
+        const mat = new THREE.SpriteMaterial({
+          map: dustTex,
+          color: 0xe6b672,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+        });
+        const sprite = new THREE.Sprite(mat);
+        sprite.position.set(x, y, z);
+        sprite.scale.set(size, size, 1);
+        worldGroup.add(sprite);
+        gameState.dustPuffs.push({
+          sprite, mat, vx, vy, vz, age: 0, life,
+          startSize: size, endSize: size * 2.8, baseOpacity: opacity,
+        });
+      }
+
+      function emitWormSandPlumes(worm, dt) {
+        // 腾空时暂停地面破浪，落地后恢复
+        if (worm.jumpHeight > 1.2) return;
+
+        worm.trenchAcc += dt * (worm.boosting ? 26 : 15);
+        if (worm.trenchAcc >= 1.0 && worm.isPlayer) {
+          worm.trenchAcc = 0;
+          spawnTrenchMark(worm);
+        }
+
+        const mult = worm.boosting ? 1.8 : worm.drifting ? 1.55 : worm.diveDepth > 0.2 ? 2.1 : 1.0;
+        const rate = (worm.isPlayer ? 52 : 16) * mult;
+        const count = Math.floor(rate * dt) + (Math.random() < (rate * dt) % 1 ? 1 : 0);
+        const perpX = Math.cos(worm.angle);
+        const perpZ = -Math.sin(worm.angle);
+
+        // 潜沙时沿整条沙脊涌出翻滚沙浪，回头也能清楚看出巨虫身形轨迹！
+        if (worm.diveDepth > 0.25 && worm.isPlayer && worm.activeSegments > 2) {
+          for (let j = 0; j < 2; j++) {
+            const idx = Math.floor(Math.random() * worm.activeSegments);
+            const bp = worm.bodyPositions[idx];
+            if (!bp) continue;
+            spawnDustPuff(
+              bp.x + (Math.random() - 0.5) * 2.2,
+              getDuneHeight(bp.x, bp.z) + 0.55,
+              bp.z + (Math.random() - 0.5) * 2.2,
+              3.2 + Math.random() * 1.6,
+              (Math.random() - 0.5) * 2.4,
+              1.6 + Math.random() * 1.8,
+              (Math.random() - 0.5) * 2.4,
+              1.05 + Math.random() * 0.45,
+              0.62
+            );
+          }
+        }
+
+        for (let k = 0; k < count; k++) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          if (Math.random() < 0.68) {
+            // 虫头两侧像破冰船一样劈开厚重的金色沙浪！
+            const sx = worm.x + perpX * side * (visR * 0.98);
+            const sz = worm.z + perpZ * side * (visR * 0.98);
+            const sy = getDuneHeight(sx, sz) + 0.58;
+            spawnDustPuff(
+              sx, sy, sz,
+              (2.8 + Math.random() * 1.4) * (worm.boosting ? 1.45 : 1.08),
+              perpX * side * (4.2 + Math.random() * 3.2) * (worm.drifting ? 1.4 : 1.0),
+              2.2 + Math.random() * 2.8,
+              perpZ * side * (4.2 + Math.random() * 3.2) * (worm.drifting ? 1.4 : 1.0),
+              0.95 + Math.random() * 0.45,
+              worm.boosting ? 0.68 : 0.56
+            );
+          } else if (worm.activeSegments > 0) {
+            // 虫尾身后翻滚的浓密金棕尾烟
+            const tp = worm.bodyPositions[worm.activeSegments - 1];
+            spawnDustPuff(
+              tp.x + (Math.random() - 0.5) * 1.8,
+              getDuneHeight(tp.x, tp.z) + 0.85,
+              tp.z + (Math.random() - 0.5) * 1.8,
+              worm.boosting ? 5.2 : 3.9,
+              (Math.random() - 0.5) * 2.6,
+              2.1 + Math.random() * 1.8,
+              (Math.random() - 0.5) * 2.6,
+              1.45 + Math.random() * 0.65,
+              0.6
+            );
+          }
+        }
+      }
+
+      function spawnExplosion(x, y, z) {
+        const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffd970, toneMapped: false });
+        for (let i = 0; i < 48; i++) {
+          const mesh = new THREE.Mesh(sparkGeo, sparkMat);
+          mesh.position.set(x, y, z);
+          worldGroup.add(mesh);
+          gameState.particles.push({
+            mesh,
+            vx: (Math.random() - 0.5) * 32,
+            vy: 6 + Math.random() * 20,
+            vz: (Math.random() - 0.5) * 32,
+            life: 1.0 + Math.random() * 0.7,
+          });
+        }
+        for (let i = 0; i < 24; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 2.5 + Math.random() * 10;
+          spawnDustPuff(x, y + Math.random() * 1.4, z, 5.2 + Math.random() * 3.0, Math.cos(a) * spd, 3.2 + Math.random() * 4.8, Math.sin(a) * spd, 1.6 + Math.random() * 0.7, 0.68);
+        }
+      }
+
+      function updateParticlesDustAndTrenches(dt) {
+        for (let i = gameState.particles.length - 1; i >= 0; i--) {
+          const p = gameState.particles[i];
+          p.life -= dt;
+          if (p.life <= 0) { worldGroup.remove(p.mesh); gameState.particles.splice(i, 1); continue; }
+          p.vy -= 22 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += 5 * dt;
+          p.mesh.rotation.y += 4 * dt;
+          p.mesh.scale.setScalar(Math.max(0.06, p.life));
+        }
+
+        for (let i = gameState.dustPuffs.length - 1; i >= 0; i--) {
+          const d = gameState.dustPuffs[i];
+          d.age += dt;
+          if (d.age >= d.life) { worldGroup.remove(d.sprite); d.mat.dispose(); gameState.dustPuffs.splice(i, 1); continue; }
+          const t = d.age / d.life;
+          d.sprite.position.x += d.vx * dt;
+          d.sprite.position.y += d.vy * dt;
+          d.sprite.position.z += d.vz * dt;
+          d.vy *= 0.96;
+          d.sprite.scale.setScalar(d.startSize + (d.endSize - d.startSize) * t);
+          d.mat.opacity = d.baseOpacity * (1 - t) * (1 - t);
+        }
+
+        for (let i = gameState.trenchMarks.length - 1; i >= 0; i--) {
+          const tr = gameState.trenchMarks[i];
+          tr.age += dt;
+          if (tr.age >= tr.life) { worldGroup.remove(tr.mesh); tr.mat.dispose(); gameState.trenchMarks.splice(i, 1); continue; }
+          const t = tr.age / tr.life;
+          tr.mat.opacity = tr.baseOp * (1 - t);
+        }
+      }
+
+      // ============================================================
+      // 11. 沙虫死亡（爆出密集连贯的金色香料能量带！）+ 更聪明的 AI
+      // ============================================================
+      function killWorm(worm, killerIsPlayer = false) {
+        if (!worm.alive) return;
+        worm.alive = false;
+        worm.group.visible = false;
+        if (worm.labelEl) worm.labelEl.style.display = 'none';
+        spawnExplosion(worm.x, getDuneHeight(worm.x, worm.z) + 1.5, worm.z);
+
+        // 密集连贯的金色香料能量带！
+        for (let i = 0; i < worm.activeSegments; i++) {
+          const bp = worm.bodyPositions[i];
+          spawnOrb(bp.x + (Math.random() - 0.5) * 0.65, bp.z + (Math.random() - 0.5) * 0.65, 2.2, i % 2 === 0);
+        }
+        if (!worm.isPlayer && killerIsPlayer) gameState.kills += 1;
+      }
+
+      function normalizeAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      function computeAiSteer(worm, dt) {
+        let targetAngle = worm.aiWanderAngle;
+        const distFromCenter = Math.hypot(worm.x, worm.z);
+
+        // 更早、更坚决地远离边界，防止开局几秒变空城
+        if (distFromCenter > CONFIG.arenaRadius - 34) {
+          targetAngle = Math.atan2(-worm.x, -worm.z);
+        } else {
+          let bestScore = Infinity;
+          let bestOrb = null;
+          for (let i = 0; i < gameState.orbs.length; i++) {
+            const o = gameState.orbs[i];
+            if (Math.hypot(o.x, o.z) > CONFIG.arenaRadius - 22) continue;
+            const d = Math.hypot(o.x - worm.x, o.z - worm.z);
+            if (d < 38) {
+              const score = o.isBig ? d * 0.5 : d;
+              if (score < bestScore) { bestScore = score; bestOrb = o; }
+            }
+          }
+          if (bestOrb) targetAngle = Math.atan2(bestOrb.x - worm.x, bestOrb.z - worm.z);
+          else {
+            worm.aiTimer -= dt;
+            if (worm.aiTimer <= 0) {
+              worm.aiTimer = 1.4 + Math.random() * 2.0;
+              worm.aiWanderAngle = worm.angle + (Math.random() - 0.5) * 1.4;
+            }
+            targetAngle = worm.aiWanderAngle;
+          }
+        }
+
+        // 三段前瞻避障，大大降低 AI 自杀率
+        const probes = [6.5, 12.5, 19.0];
+        let avoid = false;
+        for (let p = 0; p < probes.length && !avoid; p++) {
+          const px = worm.x + Math.sin(worm.angle) * probes[p];
+          const pz = worm.z + Math.cos(worm.angle) * probes[p];
+          for (let w = 0; w < gameState.worms.length; w++) {
+            const other = gameState.worms[w];
+            if (!other.alive || other === worm) continue;
+            for (let s = 0; s < other.activeSegments; s += 2) {
+              const bp = other.bodyPositions[s];
+              if (Math.hypot(bp.x - px, bp.z - pz) < 9.5) {
+                targetAngle = Math.atan2(worm.x - bp.x, worm.z - bp.z);
+                avoid = true;
+                break;
+              }
+            }
+            if (avoid) break;
+          }
+        }
+        return Math.max(-1, Math.min(1, normalizeAngle(targetAngle - worm.angle) * 2.2));
+      }
+
+      function clearWorld() {
+        for (let i = 0; i < gameState.worms.length; i++) {
+          const w = gameState.worms[i];
+          if (w.hideMat) w.hideMat.dispose();
+          if (w.lipMat) w.lipMat.dispose();
+          if (w.toothMat) w.toothMat.dispose();
+          if (w.ropeMat) w.ropeMat.dispose();
+          if (w.skinGeo) w.skinGeo.dispose();
+          if (w.diveWakeGeo) w.diveWakeGeo.dispose();
+          if (w.diveWakeMat) w.diveWakeMat.dispose();
+          if (w.cloakMesh) w.cloakMesh.geometry.dispose();
+          if (w.leftRopeMesh) w.leftRopeMesh.geometry.dispose();
+          if (w.rightRopeMesh) w.rightRopeMesh.geometry.dispose();
+          if (w.labelEl && w.labelEl.parentNode) w.labelEl.parentNode.removeChild(w.labelEl);
+        }
+        for (let i = 0; i < gameState.orbs.length; i++) {
+          const o = gameState.orbs[i];
+          if (o.crystalMat) o.crystalMat.dispose();
+          if (o.haloMat) o.haloMat.dispose();
+          if (o.decalMat) o.decalMat.dispose();
+        }
+        for (let i = 0; i < gameState.dustPuffs.length; i++) {
+          if (gameState.dustPuffs[i].mat) gameState.dustPuffs[i].mat.dispose();
+        }
+        for (let i = 0; i < gameState.trenchMarks.length; i++) {
+          if (gameState.trenchMarks[i].mat) gameState.trenchMarks[i].mat.dispose();
+        }
+        while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+        gameState.worms = [];
+        gameState.orbs = [];
+        gameState.particles = [];
+        gameState.dustPuffs = [];
+        gameState.trenchMarks = [];
+        gameState.player = null;
+        orbCluster.rem = 0;
+      }
+
+      function setupMatch(isShowcase = false) {
+        clearWorld();
+        resetInputs();
+        gameState.elapsed = 0;
+        gameState.playElapsed = 0;
+        gameState.boostEnergy = 1;
+        gameState.kills = 0;
+        gameState.orbsEaten = 0;
+        gameState.lastHudTime = 0;
+        gameState.camRoll = 0;
+        gameState.shakeTime = 0;
+        controlHintEl.classList.remove('faded');
+
+        const player = createWorm({
+          name: '你（玩家）',
+          isPlayer: true,
+          color: 0x7d654b,
+          accentColor: 0xd9a84c,
+          dotColor: 0xf5cb6c,
+          riderColor: 0x231e1a, // 深炭灰蒸馏服，在金黄沙虫背上对比度拉满
+          cloakColor: 0x3b3128, // 旧沙褐色破损长披风
+          x: 0,
+          z: 52,
+          angle: Math.PI,
+        });
+
+        if (isShowcase) {
+          player.length = 34;
+          player.history = [];
+          const stepLen = 0.3;
+          const curvePos = (d) => {
+            const blend = Math.min(1, Math.max(0, (d - 4.0) / 10.0));
+            const smooth = blend * blend * (3 - 2 * blend);
+            return { x: Math.sin(d * 0.12) * 8.4 * smooth, z: player.z + d * 0.96 };
+          };
+          for (let i = 0; i < 300; i++) {
+            const d = i * stepLen;
+            const p = curvePos(d);
+            const pN = curvePos(d + stepLen);
+            player.history.push({ x: p.x, z: p.z, angle: Math.atan2(-(pN.x - p.x), -(pN.z - p.z)), yOff: 0 });
+          }
+          syncWormBodyMeshes(player);
+          updateWormVisuals(player, 0);
+        }
+
+        gameState.player = player;
+        gameState.worms.push(player);
+
+        for (let i = 0; i < 14; i++) {
+          spawnOrb((Math.random() - 0.5) * 18, 20 + Math.random() * 24, 1.6, i % 4 === 0);
+        }
+
+        const spawnR = 56;
+        for (let i = 0; i < CONFIG.aiCount; i++) {
+          const p = AI_PRESETS[i % AI_PRESETS.length];
+          const theta = ((i + 1) / (CONFIG.aiCount + 1)) * Math.PI * 2 + Math.PI * 0.5;
+          const x = Math.cos(theta) * spawnR;
+          const z = Math.sin(theta) * spawnR;
+          gameState.worms.push(createWorm({
+            name: p.name, isPlayer: false,
+            color: p.color, accentColor: p.accentColor, dotColor: p.dotColor,
+            riderColor: p.riderColor, cloakColor: p.cloakColor,
+            x, z, angle: Math.atan2(-x, -z) + (Math.random() - 0.5) * 0.5,
+          }));
+        }
+
+        while (gameState.orbs.length < CONFIG.orbCount) spawnOrb();
+
+        // 开局即铺一小段沙沟和翻涌沙浪
+        for (let i = 0; i < 14; i++) {
+          const bp = player.bodyPositions[Math.min(i * 2, player.activeSegments - 1)];
+          if (bp) {
+            spawnDustPuff(bp.x + (Math.random() - 0.5) * 3.0, getDuneHeight(bp.x, bp.z) + 0.72, bp.z + (Math.random() - 0.5) * 3.0, 3.6 + Math.random() * 1.4, 0, 1.0, 0, 1.9, 0.56);
+          }
+        }
+
+        const backX = -Math.sin(player.angle) * 9.8;
+        const backZ = -Math.cos(player.angle) * 9.8;
+        const py = getDuneHeight(player.x, player.z);
+        gameState.camPos.set(player.x + backX, py + 5.1, player.z + backZ);
+        gameState.camLook.set(player.x, py + 1.8, player.z - 15);
+        camera.position.copy(gameState.camPos);
+        camera.lookAt(gameState.camLook);
+
+        updateShadowFollow(player);
+        updateHud(true);
+      }
+
+      function updateShadowFollow(target) {
+        if (!target) return;
+        dirLight.target.position.set(target.x, getDuneHeight(target.x, target.z), target.z);
+        dirLight.position.copy(dirLight.target.position).addScaledVector(sunDir, 108);
+      }
+
+      function startGame() {
+        const fromPos = camera.position.clone();
+        const fromLook = gameState.camLook.clone();
+        const wasMenu = gameState.mode === 'menu';
+
+        setupMatch(false);
+        gameState.mode = 'playing';
+        document.body.classList.remove('in-menu');
+        canvas.style.cursor = 'default';
+        startOverlay.classList.add('hidden');
+        endOverlay.classList.add('hidden');
+
+        if (wasMenu) {
+          gameState.camTransition.active = true;
+          gameState.camTransition.t = 0;
+          gameState.camTransition.fromPos.copy(fromPos);
+          gameState.camTransition.fromLook.copy(fromLook);
+          camera.position.copy(fromPos);
+          camera.lookAt(fromLook);
+        } else {
+          gameState.camTransition.active = false;
+        }
+      }
+
+      function endGame(isWin, reasonText) {
+        if (gameState.mode === 'ended') return;
+        gameState.mode = 'ended';
+        speedLinesEl.classList.remove('active');
+        boundaryVignetteEl.style.opacity = '0';
+        boundaryWarningEl.style.opacity = '0';
+        endTitleEl.textContent = isWin ? '你赢了！' : '游戏结束';
+        endReasonEl.textContent = reasonText;
+
+        const aliveAiCount = gameState.worms.filter((w) => !w.isPlayer && w.alive).length;
+        const finalLen = gameState.player ? gameState.player.length.toFixed(1) : '0.0';
+        endStatsEl.innerHTML =
+          `最终长度：<strong>${finalLen} 米</strong><br />` +
+          `吃掉光点：<strong>${gameState.orbsEaten} 个</strong><br />` +
+          `击败对手：<strong>${gameState.kills} 条</strong>（剩余 ${aliveAiCount} 条）`;
+
+        endOverlay.classList.remove('hidden');
+        updateHud(true);
+      }
+
+      startBtn.addEventListener('click', startGame);
+      restartBtn.addEventListener('click', startGame);
+
+      // ============================================================
+      // 12. HUD & 对手胶囊标签更新
+      // ============================================================
+      function updateHud(force = false) {
+        const now = performance.now();
+        if (!force && now - gameState.lastHudTime < 120) return;
+        gameState.lastHudTime = now;
+
+        const p = gameState.player;
+        if (p) playerLengthEl.textContent = p.length.toFixed(1);
+        const aliveWorms = gameState.worms.filter((w) => w.alive);
+        aliveAiEl.textContent = String(aliveWorms.filter((w) => !w.isPlayer).length);
+
+        const sorted = aliveWorms.slice().sort((a, b) => b.length - a.length);
+        leaderboardEl.innerHTML = sorted
+          .map((w, idx) => {
+            const hex = '#' + w.dotColor.toString(16).padStart(6, '0');
+            return `<li class="${w.isPlayer ? 'is-player' : ''}"><span class="rank-name">${idx + 1}. <span class="dot" style="background:${hex};color:${hex}"></span>${w.name}</span><span>${w.length.toFixed(1)}m</span></li>`;
+          })
+          .join('');
+
+        boostBarFillEl.style.width = `${Math.round(gameState.boostEnergy * 100)}%`;
+
+        if (p) {
+          skillDiveEl.classList.toggle('active', p.diveDepth > 0.15 || p.jumpHeight > 0.3);
+          skillDriftEl.classList.toggle('active', p.drifting);
+          skillSurgeEl.classList.toggle('active', p.boosting);
+          skillSurgeEl.classList.toggle('low', gameState.boostEnergy < 0.08);
+        }
+      }
+
+      const projVec = new THREE.Vector3();
+      function updateAiLabels() {
+        if (gameState.mode !== 'playing') return;
+        const w = window.innerWidth, h = window.innerHeight;
+        for (let i = 0; i < gameState.worms.length; i++) {
+          const worm = gameState.worms[i];
+          if (worm.isPlayer || !worm.labelEl) continue;
+          if (!worm.alive) { worm.labelEl.style.display = 'none'; continue; }
+          const dist = Math.hypot(worm.x - camera.position.x, worm.z - camera.position.z);
+          if (dist > 115) { worm.labelEl.style.display = 'none'; continue; }
+          projVec.set(worm.x, getDuneHeight(worm.x, worm.z) + visR * 2.2, worm.z);
+          projVec.project(camera);
+          if (projVec.z > 1 || projVec.x < -1.05 || projVec.x > 1.05 || projVec.y < -1.05 || projVec.y > 1.05) {
+            worm.labelEl.style.display = 'none';
+            continue;
+          }
+          worm.labelEl.style.display = 'flex';
+          worm.labelEl.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+          worm.labelEl.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+          worm.labelEl.style.opacity = `${Math.max(0.32, Math.min(0.95, 1.15 - dist / 115))}`;
+        }
+      }
+
+      // ============================================================
+      // 13. 主循环（潜沙跃起、甩尾漂移、爆发冲刺、电影感压弯抖动镜头）
+      // ============================================================
+      let lastFrameTime = performance.now();
+
+      function updateOrbsVisual(dt) {
+        for (let i = 0; i < gameState.orbs.length; i++) {
+          const o = gameState.orbs[i];
+          const tw = 0.8 + 0.2 * Math.sin(gameState.elapsed * 3.0 + o.phase);
+          o.group.position.y = o.baseY + Math.sin(gameState.elapsed * 2.2 + o.phase) * 0.12;
+          o.halo.scale.setScalar(o.baseHalo * (0.9 + 0.18 * tw));
+          o.haloMat.opacity = (o.isBig ? 0.9 : 0.72) * tw;
+        }
+      }
+
+      function updateGame(dt) {
+        gameState.elapsed += dt;
+        gameState.playElapsed += dt;
+
+        if (gameState.playElapsed > 8.5 && !controlHintEl.classList.contains('faded')) {
+          controlHintEl.classList.add('faded');
+        }
+
+        let playerBoosting = false;
+        let playerSteer = 0;
+
+        for (let i = 0; i < gameState.worms.length; i++) {
+          const worm = gameState.worms[i];
+          if (!worm.alive) continue;
+
+          let steer = 0;
+          let speed = CONFIG.baseSpeed;
+          worm.boosting = false;
+          worm.drifting = false;
+
+          if (worm.isPlayer) {
+            steer = gameState.steerInputKeys !== 0 ? gameState.steerInputKeys : gameState.mouseActive ? gameState.mouseSteer : 0;
+            playerSteer = steer;
+
+            // 1) 甩尾漂移 (Shift)
+            if (gameState.driftPressed && Math.abs(steer) > 0.05) {
+              worm.drifting = true;
+              steer *= CONFIG.driftTurnBonus;
+            }
+
+            // 2) 爆发冲刺 (Space)
+            if (gameState.boostPressed && gameState.boostEnergy > 0.04) {
+              worm.boosting = true;
+              playerBoosting = true;
+              speed = CONFIG.boostSpeed;
+              gameState.boostEnergy = Math.max(0, gameState.boostEnergy - CONFIG.boostDrainRate * dt);
+              if (worm.length > CONFIG.startLength) {
+                worm.length = Math.max(CONFIG.startLength, worm.length - CONFIG.boostLengthCost * dt);
+              }
+            } else {
+              gameState.boostEnergy = Math.min(1, gameState.boostEnergy + CONFIG.boostRegenRate * dt);
+            }
+
+            // 3) 潜沙 / 破沙腾空跃起 (S / ↓)
+            const targetDive = gameState.divePressed && worm.jumpHeight <= 0.1 ? 1.0 : 0.0;
+            worm.diveDepth += (targetDive - worm.diveDepth) * Math.min(1, dt * 8.2);
+            if (worm.diveDepth > 0.2) speed *= 0.96;
+
+            if (worm.jumpHeight > 0 || worm.jumpVel > 0) {
+              worm.jumpHeight += worm.jumpVel * dt;
+              worm.jumpVel -= 32 * dt;
+              if (worm.jumpHeight <= 0) {
+                worm.jumpHeight = 0;
+                worm.jumpVel = 0;
+                // 落地砸起一大波金棕沙浪和震屏！
+                gameState.shakeTime = 0.28;
+                gameState.shakeAmp = 0.45;
+                const gy = getDuneHeight(worm.x, worm.z);
+                for (let k = 0; k < 16; k++) {
+                  const a = Math.random() * Math.PI * 2;
+                  spawnDustPuff(worm.x + Math.cos(a) * 1.5, gy + 0.5, worm.z + Math.sin(a) * 1.5, 4.4, Math.cos(a) * 7, 3.2, Math.sin(a) * 7, 1.1, 0.72);
+                }
+              }
+            }
+          } else {
+            steer = computeAiSteer(worm, dt);
+          }
+
+          worm.steerValue += (steer - worm.steerValue) * Math.min(1, dt * 8);
+          worm.angle -= steer * CONFIG.turnSpeed * dt;
+          worm.x += Math.sin(worm.angle) * speed * dt;
+          worm.z += Math.cos(worm.angle) * speed * dt;
+
+          const headPt = worm.history[0];
+          const curYOff = worm.jumpHeight - worm.diveDepth * DIVE_MAX_DEPTH;
+          if (Math.hypot(worm.x - headPt.x, worm.z - headPt.z) >= 0.18) {
+            worm.history.unshift({ x: worm.x, z: worm.z, angle: worm.angle, yOff: curYOff });
+            const maxHist = Math.ceil((CONFIG.maxSegments * CONFIG.segmentSpacing) / 0.18) + 90;
+            if (worm.history.length > maxHist) worm.history.pop();
+          }
+
+          syncWormBodyMeshes(worm);
+          updateWormVisuals(worm, gameState.elapsed);
+          emitWormSandPlumes(worm, dt);
+        }
+
+        // 边界预警光晕 + 提示
+        const player = gameState.player;
+        if (player && player.alive) {
+          const distEdge = CONFIG.arenaRadius - Math.hypot(player.x, player.z);
+          if (distEdge < 28) {
+            const warnAlpha = Math.max(0, Math.min(1, (28 - distEdge) / 22));
+            boundaryVignetteEl.style.opacity = warnAlpha.toFixed(2);
+            boundaryWarningEl.style.opacity = warnAlpha > 0.2 ? '1' : '0';
+          } else {
+            boundaryVignetteEl.style.opacity = '0';
+            boundaryWarningEl.style.opacity = '0';
+          }
+        }
+
+        // 加速风线与 FOV 拉伸
+        speedLinesEl.classList.toggle('active', playerBoosting);
+        const targetFov = playerBoosting ? 69 : (player && player.drifting ? 62 : 58);
+        if (Math.abs(camera.fov - targetFov) > 0.05) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6.5);
+          camera.updateProjectionMatrix();
+        }
+
+        // 吃能量球
+        for (let i = gameState.orbs.length - 1; i >= 0; i--) {
+          const o = gameState.orbs[i];
+          let eaten = false;
+          for (let w = 0; w < gameState.worms.length; w++) {
+            const worm = gameState.worms[w];
+            if (!worm.alive) continue;
+            if (Math.hypot(o.x - worm.x, o.z - worm.z) < (o.isBig ? 2.6 : 2.25)) {
+              worm.length += o.value;
+              if (worm.isPlayer) gameState.orbsEaten += 1;
+              eaten = true;
+              break;
+            }
+          }
+          if (eaten) removeOrbAt(i);
+        }
+        while (gameState.orbs.length < CONFIG.orbCount) spawnOrb();
+        updateOrbsVisual(dt);
+
+        // 碰撞判定（潜沙或高高跃起时可以安全钻过/跃过对手身体！）
+        if (gameState.elapsed > CONFIG.spawnGraceTime) {
+          for (let i = 0; i < gameState.worms.length; i++) {
+            const worm = gameState.worms[i];
+            if (!worm.alive) continue;
+            if (Math.hypot(worm.x, worm.z) > CONFIG.arenaRadius - 0.6) {
+              killWorm(worm, false);
+              if (worm.isPlayer) { endGame(false, '你的沙虫冲出了沙暴边界！'); return; }
+              continue;
+            }
+            if (worm.diveDepth > 0.5 || worm.jumpHeight > 2.2) continue;
+
+            for (let j = 0; j < gameState.worms.length; j++) {
+              const other = gameState.worms[j];
+              if (!other.alive || other === worm || other.diveDepth > 0.5 || other.jumpHeight > 2.2) continue;
+              const hitRadius = (CONFIG.headRadius + CONFIG.bodyRadius) * CONFIG.collisionFactor;
+              let hit = false;
+              for (let s = 0; s < other.activeSegments; s++) {
+                const bp = other.bodyPositions[s];
+                if (Math.hypot(worm.x - bp.x, worm.z - bp.z) < hitRadius) { hit = true; break; }
+              }
+              if (hit) {
+                killWorm(worm, other.isPlayer);
+                if (worm.isPlayer) { endGame(false, `你的虫头撞到了「${other.name}」的身体！`); return; }
+                break;
+              }
+            }
+          }
+        }
+
+        const aliveAiCount = gameState.worms.filter((w) => !w.isPlayer && w.alive).length;
+        if (player && player.alive) {
+          if (player.length >= CONFIG.goalLength) { endGame(true, `太厉害了！你的沙虫达到了 ${CONFIG.goalLength} 米目标长度！`); return; }
+          if (aliveAiCount === 0) { endGame(true, '全场对手都已被淘汰，你是最后的沙漠之王！'); return; }
+        }
+
+        updateParticlesDustAndTrenches(dt);
+        updateShadowFollow(player);
+        updateChaseCamera(dt, playerBoosting, playerSteer);
+        updateAiLabels();
+        updateHud(false);
+      }
+
+      // 贴背电影感镜头：压低贴近骑士、转弯压弯倾斜、加速微抖拉远！
+      function updateChaseCamera(dt, boosting, steer) {
+        const player = gameState.player;
+        if (!player || !player.alive) return;
+
+        const zoomOut = Math.min(8, (player.length - CONFIG.startLength) * 0.11) + (boosting ? 2.5 : 0);
+        const dist = 9.4 + zoomOut;
+        const height = 4.9 + zoomOut * 0.42 + player.jumpHeight * 0.35;
+        const desiredX = player.x - Math.sin(player.angle) * dist;
+        const desiredZ = player.z - Math.cos(player.angle) * dist;
+        const groundY = getDuneHeight(player.x, player.z);
+        const desiredY = groundY + height;
+        const lookAheadX = player.x + Math.sin(player.angle) * 15.0;
+        const lookAheadZ = player.z + Math.cos(player.angle) * 15.0;
+        const lookAheadY = groundY + 1.65 + player.jumpHeight * 0.45;
+
+        if (gameState.camTransition.active) {
+          gameState.camTransition.t = Math.min(1, gameState.camTransition.t + dt / gameState.camTransition.duration);
+          const u = gameState.camTransition.t;
+          const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+          camera.position.lerpVectors(gameState.camTransition.fromPos, new THREE.Vector3(desiredX, desiredY, desiredZ), ease);
+          const curLook = new THREE.Vector3().lerpVectors(gameState.camTransition.fromLook, new THREE.Vector3(lookAheadX, lookAheadY, lookAheadZ), ease);
+          camera.lookAt(curLook);
+          gameState.camPos.copy(camera.position);
+          gameState.camLook.copy(curLook);
+          if (u >= 1) gameState.camTransition.active = false;
+          return;
+        }
+
+        const smooth = 1 - Math.exp(-7.2 * dt);
+        gameState.camPos.x += (desiredX - gameState.camPos.x) * smooth;
+        gameState.camPos.y += (desiredY - gameState.camPos.y) * smooth;
+        gameState.camPos.z += (desiredZ - gameState.camPos.z) * smooth;
+        gameState.camLook.x += (lookAheadX - gameState.camLook.x) * smooth;
+        gameState.camLook.y += (lookAheadY - gameState.camLook.y) * smooth;
+        gameState.camLook.z += (lookAheadZ - gameState.camLook.z) * smooth;
+
+        // 震屏（冲刺微抖 / 破沙跃起与落地大震）
+        let sx = 0, sy = 0;
+        if (gameState.shakeTime > 0) {
+          gameState.shakeTime -= dt;
+          sx = (Math.random() - 0.5) * gameState.shakeAmp;
+          sy = (Math.random() - 0.5) * gameState.shakeAmp;
+        } else if (boosting) {
+          sx = (Math.random() - 0.5) * 0.14;
+          sy = (Math.random() - 0.5) * 0.14;
+        }
+
+        camera.position.set(gameState.camPos.x + sx, gameState.camPos.y + sy, gameState.camPos.z);
+        camera.lookAt(gameState.camLook);
+
+        // 转弯时镜头像战机压弯一样微微倾斜
+        const targetRoll = -steer * (player.drifting ? 0.085 : 0.048);
+        gameState.camRoll += (targetRoll - gameState.camRoll) * Math.min(1, dt * 6);
+        camera.rotateZ(gameState.camRoll);
+      }
+
+      function updateMenuCamera(dt) {
+        gameState.elapsed += dt;
+        const player = gameState.player;
+        if (player) {
+          if (gameState.mode === 'menu' && gameState.orbit.autoRotate && !gameState.orbit.dragging) {
+            gameState.orbit.targetYaw += dt * 0.08;
+          }
+          const damp = 1 - Math.exp(-8 * dt);
+          gameState.orbit.yaw += (gameState.orbit.targetYaw - gameState.orbit.yaw) * damp;
+          gameState.orbit.pitch += (gameState.orbit.targetPitch - gameState.orbit.pitch) * damp;
+          gameState.orbit.distance += (gameState.orbit.targetDistance - gameState.orbit.distance) * damp;
+
+          const py = getDuneHeight(player.x, player.z) + visR * 0.45;
+          const look = new THREE.Vector3(player.x, py + 0.7, player.z + 2.2);
+          const cosP = Math.cos(gameState.orbit.pitch);
+          const r = gameState.orbit.distance;
+          const camX = look.x + Math.sin(gameState.orbit.yaw) * cosP * r;
+          const camZ = look.z + Math.cos(gameState.orbit.yaw) * cosP * r;
+          const camY = Math.max(getDuneHeight(camX, camZ) + 2.4, look.y + Math.sin(gameState.orbit.pitch) * r);
+
+          camera.position.set(camX, camY, camZ);
+          camera.lookAt(look);
+          gameState.camPos.copy(camera.position);
+          gameState.camLook.copy(look);
+          updateWormVisuals(player, gameState.elapsed);
+          updateShadowFollow(player);
+        }
+        updateOrbsVisual(dt);
+        updateParticlesDustAndTrenches(dt);
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+        updateAmbientAndStorm(dt);
+        if (gameState.mode === 'playing') updateGame(dt);
+        else updateMenuCamera(dt);
+        renderer.render(scene, camera);
+      }
+
+      canvas.style.cursor = 'grab';
+      setupMatch(true);
+      requestAnimationFrame(animate);
+    }
+  </script>
+</body>
+</html>
