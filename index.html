@@ -644,8 +644,8 @@
         boostSpeed: 29.0,         // 爆发冲刺速度
         turnSpeed: 2.35,
         driftTurnBonus: 1.55,     // 甩尾漂移时的转向倍率
-        orbCount: 135,
-        aiCount: 5,
+        orbCount: 165,
+        aiCount: 8,
         spawnGraceTime: 2.2,
         boostDrainRate: 0.44,
         boostRegenRate: 0.24,
@@ -663,6 +663,9 @@
         { name: '紫晶虫王', color: 0x564657, accentColor: 0x7a4f80, dotColor: 0xb682bc, riderColor: 0x2d1e30, cloakColor: 0x734678 },
         { name: '翡翠疾风', color: 0x4c5842, accentColor: 0x3e7552, dotColor: 0x6dbd8a, riderColor: 0x1e3828, cloakColor: 0x3a6e4e },
         { name: '青铜巨蛇', color: 0x695437, accentColor: 0xa87d34, dotColor: 0xe6b455, riderColor: 0x3b2c15, cloakColor: 0x9e7630 },
+        { name: '黑曜沙王', color: 0x45413e, accentColor: 0x8c7b6a, dotColor: 0xc2b29f, riderColor: 0x1a1715, cloakColor: 0x5c5046 },
+        { name: '琥珀猎手', color: 0x735232, accentColor: 0xc47329, dotColor: 0xf29f4b, riderColor: 0x3d240f, cloakColor: 0xad6220 },
+        { name: '玄铁游魂', color: 0x4a5259, accentColor: 0x6f8799, dotColor: 0x9bb7cc, riderColor: 0x1f262c, cloakColor: 0x5a7080 },
       ];
 
       // ============================================================
@@ -2351,36 +2354,56 @@
 
       function computeAiSteer(worm, dt) {
         let targetAngle = worm.aiWanderAngle;
+        worm.aiAttacking = false;
         const distFromCenter = Math.hypot(worm.x, worm.z);
+        const player = gameState.player;
 
-        // 更早、更坚决地远离边界，防止开局几秒变空城
-        if (distFromCenter > CONFIG.arenaRadius - 34) {
+        // 1) 提前远离沙暴边界，绝不傻乎乎撞墙自杀
+        if (distFromCenter > CONFIG.arenaRadius - 42) {
           targetAngle = Math.atan2(-worm.x, -worm.z);
         } else {
-          let bestScore = Infinity;
-          let bestOrb = null;
-          for (let i = 0; i < gameState.orbs.length; i++) {
-            const o = gameState.orbs[i];
-            if (Math.hypot(o.x, o.z) > CONFIG.arenaRadius - 22) continue;
-            const d = Math.hypot(o.x - worm.x, o.z - worm.z);
-            if (d < 38) {
-              const score = o.isBig ? d * 0.5 : d;
-              if (score < bestScore) { bestScore = score; bestOrb = o; }
+          // 2) 攻击/别车逻辑：靠近玩家时主动冲到玩家前方拦截！
+          let huntingPlayer = false;
+          if (player && player.alive && gameState.elapsed > CONFIG.spawnGraceTime + 1.0) {
+            const distToPlayer = Math.hypot(player.x - worm.x, player.z - worm.z);
+            const aggroRange = (worm.name === '琥珀猎手' || worm.name === '红沙行者' || worm.name === '黑曜沙王') ? 68 : 48;
+            if (distToPlayer < aggroRange && distToPlayer > 8.5) {
+              // 预判玩家前进位置，斜插到前面“别车”逼玩家闪避/潜沙
+              const lead = Math.min(20, distToPlayer * 0.42);
+              const ix = player.x + Math.sin(player.angle) * lead;
+              const iz = player.z + Math.cos(player.angle) * lead;
+              targetAngle = Math.atan2(ix - worm.x, iz - worm.z);
+              huntingPlayer = true;
+              worm.aiAttacking = distToPlayer < 46;
             }
           }
-          if (bestOrb) targetAngle = Math.atan2(bestOrb.x - worm.x, bestOrb.z - worm.z);
-          else {
-            worm.aiTimer -= dt;
-            if (worm.aiTimer <= 0) {
-              worm.aiTimer = 1.4 + Math.random() * 2.0;
-              worm.aiWanderAngle = worm.angle + (Math.random() - 0.5) * 1.4;
+
+          if (!huntingPlayer) {
+            let bestScore = Infinity;
+            let bestOrb = null;
+            for (let i = 0; i < gameState.orbs.length; i++) {
+              const o = gameState.orbs[i];
+              if (Math.hypot(o.x, o.z) > CONFIG.arenaRadius - 26) continue;
+              const d = Math.hypot(o.x - worm.x, o.z - worm.z);
+              if (d < 42) {
+                const score = o.isBig ? d * 0.5 : d;
+                if (score < bestScore) { bestScore = score; bestOrb = o; }
+              }
             }
-            targetAngle = worm.aiWanderAngle;
+            if (bestOrb) targetAngle = Math.atan2(bestOrb.x - worm.x, bestOrb.z - worm.z);
+            else {
+              worm.aiTimer -= dt;
+              if (worm.aiTimer <= 0) {
+                worm.aiTimer = 1.4 + Math.random() * 2.0;
+                worm.aiWanderAngle = worm.angle + (Math.random() - 0.5) * 1.4;
+              }
+              targetAngle = worm.aiWanderAngle;
+            }
           }
         }
 
-        // 三段前瞻避障，大大降低 AI 自杀率
-        const probes = [6.5, 12.5, 19.0];
+        // 3) 三段前瞻避障，躲开其他沙虫身体（大幅延长对局时间）
+        const probes = [6.5, 13.0, 19.5];
         let avoid = false;
         for (let p = 0; p < probes.length && !avoid; p++) {
           const px = worm.x + Math.sin(worm.angle) * probes[p];
@@ -2399,7 +2422,7 @@
             if (avoid) break;
           }
         }
-        return Math.max(-1, Math.min(1, normalizeAngle(targetAngle - worm.angle) * 2.2));
+        return Math.max(-1, Math.min(1, normalizeAngle(targetAngle - worm.angle) * 2.35));
       }
 
       function clearWorld() {
@@ -2715,6 +2738,11 @@
             }
           } else {
             steer = computeAiSteer(worm, dt);
+            // 追击玩家时短暂加速压迫感拉满！
+            if (worm.aiAttacking) {
+              speed = 20.5;
+              worm.boosting = true;
+            }
           }
 
           worm.steerValue += (steer - worm.steerValue) * Math.min(1, dt * 8);
@@ -2781,10 +2809,19 @@
           for (let i = 0; i < gameState.worms.length; i++) {
             const worm = gameState.worms[i];
             if (!worm.alive) continue;
-            if (Math.hypot(worm.x, worm.z) > CONFIG.arenaRadius - 0.6) {
-              killWorm(worm, false);
-              if (worm.isPlayer) { endGame(false, '你的沙虫冲出了沙暴边界！'); return; }
-              continue;
+            const distCenter = Math.hypot(worm.x, worm.z);
+            if (worm.isPlayer) {
+              if (distCenter > CONFIG.arenaRadius - 0.6) {
+                killWorm(worm, false);
+                endGame(false, '你的沙虫冲出了沙暴边界！');
+                return;
+              }
+            } else if (distCenter > CONFIG.arenaRadius - 3.5) {
+              // 对手沙虫碰到边界前会被沙暴推回场内并调头，不会傻傻撞墙而亡
+              const k = (CONFIG.arenaRadius - 4.0) / Math.max(distCenter, 0.001);
+              worm.x *= k;
+              worm.z *= k;
+              worm.angle = Math.atan2(-worm.x, -worm.z);
             }
             if (worm.diveDepth > 0.5 || worm.jumpHeight > 2.2) continue;
 
