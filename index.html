@@ -1039,15 +1039,81 @@
       }
 
       const stormWallParticles = [];
+      let desertGeo = null;
+      let desertBaseHeights = null;
+      let desertSize = 0;
+      let desertSegs = 160;
+      let desertDirty = false;
+      let desertNormalTimer = 0;
+
+      // 在沙虫经过的路径上真实“压塌/犁出”持久的 3D 沙沟与两侧微隆沙埂！
+      function deformSandAt(wx, wz, depth = 0.28) {
+        if (!desertGeo || !desertBaseHeights) return;
+        const pos = desertGeo.attributes.position;
+        const half = desertSize * 0.5;
+        const cell = desertSize / desertSegs;
+        const col = Math.round((wx + half) / cell);
+        const row = Math.round((wz + half) / cell);
+        const span = 2; // 覆盖中心沟槽 + 两侧隆起沙埂
+        const maxSink = -1.25;
+        const maxBerm = 0.48;
+
+        for (let dr = -span; dr <= span; dr++) {
+          const r = row + dr;
+          if (r < 0 || r > desertSegs) continue;
+          for (let dc = -span; dc <= span; dc++) {
+            const c = col + dc;
+            if (c < 0 || c > desertSegs) continue;
+            const idx = r * (desertSegs + 1) + c;
+            const vx = pos.getX(idx);
+            const vz = pos.getZ(idx);
+            const d = Math.hypot(vx - wx, vz - wz);
+            if (d > 6.8) continue;
+
+            const baseY = desertBaseHeights[idx];
+            const curDelta = pos.getY(idx) - baseY;
+            let push = 0;
+            if (d < 3.0) {
+              // 中心沙沟下陷
+              push = -depth * (1 - d / 3.0);
+            } else {
+              // 两侧沙粒被挤起成轻微沙埂
+              const rimT = 1 - Math.abs(d - 4.7) / 2.1;
+              if (rimT > 0) push = depth * 0.32 * rimT;
+            }
+            const nextDelta = Math.max(maxSink, Math.min(maxBerm, curDelta + push));
+            if (Math.abs(nextDelta - curDelta) > 0.002) {
+              pos.setY(idx, baseY + nextDelta);
+              desertDirty = true;
+            }
+          }
+        }
+      }
+
+      function resetDesertDeformation() {
+        if (!desertGeo || !desertBaseHeights) return;
+        const pos = desertGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          pos.setY(i, desertBaseHeights[i]);
+        }
+        pos.needsUpdate = true;
+        desertGeo.computeVertexNormals();
+        desertDirty = false;
+      }
+
       function buildDesert() {
-        const size = CONFIG.arenaRadius * 4.8;
-        const geo = new THREE.PlaneGeometry(size, size, 160, 160);
+        desertSize = CONFIG.arenaRadius * 4.8;
+        const geo = new THREE.PlaneGeometry(desertSize, desertSize, desertSegs, desertSegs);
         geo.rotateX(-Math.PI / 2);
         const pos = geo.attributes.position;
+        desertBaseHeights = new Float32Array(pos.count);
         for (let i = 0; i < pos.count; i++) {
-          pos.setY(i, getDuneHeight(pos.getX(i), pos.getZ(i)));
+          const h = getDuneHeight(pos.getX(i), pos.getZ(i));
+          pos.setY(i, h);
+          desertBaseHeights[i] = h;
         }
         geo.computeVertexNormals();
+        desertGeo = geo;
 
         const sandMesh = new THREE.Mesh(
           geo,
@@ -1338,7 +1404,60 @@
         new THREE.PointsMaterial({ map: stormDustTex, color: 0xf7dca2, size: 1.25, transparent: true, opacity: 0.36, depthWrite: false })
       ));
 
+      // 贴地顺风流动的细沙薄纱（让整个沙漠表面像真实流沙一样随风淌动！）
+      const surfaceSandCount = 420;
+      const surfaceSandPos = new Float32Array(surfaceSandCount * 3);
+      const surfaceSandSpd = new Float32Array(surfaceSandCount);
+      for (let i = 0; i < surfaceSandCount; i++) {
+        const sx = (Math.random() - 0.5) * 180;
+        const sz = (Math.random() - 0.5) * 180;
+        surfaceSandPos[i * 3] = sx;
+        surfaceSandPos[i * 3 + 1] = getDuneHeight(sx, sz) + 0.25 + Math.random() * 1.1;
+        surfaceSandPos[i * 3 + 2] = sz;
+        surfaceSandSpd[i] = 6.5 + Math.random() * 8.5;
+      }
+      const surfaceSandGeo = new THREE.BufferGeometry();
+      surfaceSandGeo.setAttribute('position', new THREE.BufferAttribute(surfaceSandPos, 3));
+      scene.add(new THREE.Points(
+        surfaceSandGeo,
+        new THREE.PointsMaterial({ map: dustTex, color: 0xf6d89c, size: 1.65, transparent: true, opacity: 0.22, depthWrite: false })
+      ));
+
       function updateAmbientAndStorm(dt) {
+        // 1) 让整个沙漠地面的细密风吹沙纹持续顺风流动（真实流动沙海质感！）
+        sandTextures.map.offset.x += 0.032 * dt;
+        sandTextures.map.offset.y -= 0.014 * dt;
+        sandTextures.bumpMap.offset.x += 0.032 * dt;
+        sandTextures.bumpMap.offset.y -= 0.014 * dt;
+
+        // 2) 贴着沙丘脊背飞速淌过的流沙细尘
+        const surfArr = surfaceSandGeo.attributes.position.array;
+        const pCenter = gameState.player || { x: 0, z: 0 };
+        for (let i = 0; i < surfaceSandCount; i++) {
+          const i3 = i * 3;
+          let sx = surfArr[i3] + surfaceSandSpd[i] * dt;
+          let sz = surfArr[i3 + 2] - surfaceSandSpd[i] * 0.44 * dt;
+          if (sx - pCenter.x > 90) sx -= 180;
+          if (sx - pCenter.x < -90) sx += 180;
+          if (sz - pCenter.z > 90) sz -= 180;
+          if (sz - pCenter.z < -90) sz += 180;
+          surfArr[i3] = sx;
+          surfArr[i3 + 1] = getDuneHeight(sx, sz) + 0.28 + (i % 5) * 0.22;
+          surfArr[i3 + 2] = sz;
+        }
+        surfaceSandGeo.attributes.position.needsUpdate = true;
+
+        // 3) 若本帧有沙虫压塌了沙地，定时刷新法线让凹槽打出真实光影阴影！
+        if (desertDirty) {
+          desertNormalTimer += dt;
+          if (desertNormalTimer >= 0.12) {
+            desertNormalTimer = 0;
+            desertGeo.attributes.position.needsUpdate = true;
+            desertGeo.computeVertexNormals();
+            desertDirty = false;
+          }
+        }
+
         const arr = ambientDustGeo.attributes.position.array;
         for (let i = 0; i < ambientDustCount; i++) {
           const i3 = i * 3;
@@ -2196,21 +2315,29 @@
         gameState.orbs.splice(i, 1);
       }
 
-      // 在沙丘上留下慢慢淡掉的“犁地凹痕”
+      // 在沙丘上留下持久的“犁地凹痕”并真实压塌 3D 沙地网格！
       function spawnTrenchMark(worm) {
-        if (worm.jumpHeight > 0.4 || gameState.trenchMarks.length > 140) return;
+        if (worm.jumpHeight > 0.4) return;
+        // 真实 3D 沙地凹槽 + 两侧隆起沙埂（永久保留在当前对局中，直到重开！）
+        deformSandAt(worm.x, worm.z, worm.diveDepth > 0.2 ? 0.42 : 0.22);
+
+        if (gameState.trenchMarks.length > 260) {
+          const old = gameState.trenchMarks.shift();
+          worldGroup.remove(old.mesh);
+          old.mat.dispose();
+        }
         const gy = getDuneHeight(worm.x, worm.z);
         const mat = new THREE.MeshBasicMaterial({
           map: trenchTex,
           transparent: true,
-          opacity: worm.diveDepth > 0.2 ? 0.85 : 0.62,
+          opacity: worm.diveDepth > 0.2 ? 0.88 : 0.66,
           depthWrite: false,
         });
         const mesh = new THREE.Mesh(trenchGeo, mat);
-        mesh.position.set(worm.x, gy + 0.1, worm.z);
+        mesh.position.set(worm.x, gy + 0.08, worm.z);
         mesh.rotation.y = worm.angle;
         worldGroup.add(mesh);
-        gameState.trenchMarks.push({ mesh, mat, age: 0, life: 5.5, baseOp: mat.opacity });
+        gameState.trenchMarks.push({ mesh, mat, age: 0, life: 32.0, baseOp: mat.opacity });
       }
 
       const sandGrainGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
@@ -2405,8 +2532,8 @@
         // 腾空时暂停地面破浪，落地后恢复
         if (worm.jumpHeight > 1.2) return;
 
-        worm.trenchAcc += dt * (worm.boosting ? 26 : 15);
-        if (worm.trenchAcc >= 1.0 && worm.isPlayer) {
+        worm.trenchAcc += dt * (worm.isPlayer ? (worm.boosting ? 26 : 15) : 5);
+        if (worm.trenchAcc >= 1.0) {
           worm.trenchAcc = 0;
           spawnTrenchMark(worm);
         }
@@ -2794,6 +2921,7 @@
 
       function setupMatch(isShowcase = false) {
         clearWorld();
+        resetDesertDeformation(); // 新开一局恢复平整沙丘
         resetInputs();
         gameState.elapsed = 0;
         gameState.playElapsed = 0;
