@@ -2245,6 +2245,81 @@
         });
       }
 
+      // ============================================================
+      // 10b. 震撼“飞溅沙砾沙墙”粒子池（1600 颗高速抛射沙砾，GPU 渲染超丝滑！）
+      // ============================================================
+      const SAND_WALL_COUNT = 1600;
+      const sandWallPos = new Float32Array(SAND_WALL_COUNT * 3);
+      const sandWallVel = new Float32Array(SAND_WALL_COUNT * 3);
+      const sandWallLife = new Float32Array(SAND_WALL_COUNT);
+      for (let i = 0; i < SAND_WALL_COUNT; i++) {
+        sandWallPos[i * 3 + 1] = -999; // 初始藏在地下
+        sandWallLife[i] = 0;
+      }
+      const sandWallGeo = new THREE.BufferGeometry();
+      sandWallGeo.setAttribute('position', new THREE.BufferAttribute(sandWallPos, 3));
+
+      // 制作带颗粒锐度的沙砾贴图（不同于柔雾，像一粒粒炸开的沙砾组成的沙墙！）
+      function createGravelTex() {
+        const c = document.createElement('canvas');
+        c.width = 64; c.height = 64;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+        g.addColorStop(0.0, 'rgba(255, 224, 152, 1.0)');
+        g.addColorStop(0.45, 'rgba(222, 168, 92, 0.92)');
+        g.addColorStop(0.78, 'rgba(176, 122, 56, 0.45)');
+        g.addColorStop(1.0, 'rgba(150, 100, 42, 0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(c);
+      }
+
+      const sandWallMat = new THREE.PointsMaterial({
+        map: createGravelTex(),
+        color: 0xf4c878,
+        size: 1.05,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      });
+      const sandWallPoints = new THREE.Points(sandWallGeo, sandWallMat);
+      sandWallPoints.frustumCulled = false;
+      scene.add(sandWallPoints);
+      let sandWallCursor = 0;
+
+      function emitSandWallBurst(x, y, z, vx, vy, vz, life) {
+        const idx = sandWallCursor;
+        sandWallCursor = (sandWallCursor + 1) % SAND_WALL_COUNT;
+        const i3 = idx * 3;
+        sandWallPos[i3] = x;
+        sandWallPos[i3 + 1] = y;
+        sandWallPos[i3 + 2] = z;
+        sandWallVel[i3] = vx;
+        sandWallVel[i3 + 1] = vy;
+        sandWallVel[i3 + 2] = vz;
+        sandWallLife[idx] = life;
+      }
+
+      function updateSandWallParticles(dt) {
+        for (let i = 0; i < SAND_WALL_COUNT; i++) {
+          if (sandWallLife[i] <= 0) continue;
+          sandWallLife[i] -= dt;
+          const i3 = i * 3;
+          if (sandWallLife[i] <= 0) {
+            sandWallPos[i3 + 1] = -999;
+            continue;
+          }
+          // 空气阻力 + 真实重力下坠，形成高耸弧形“沙砾瀑布墙”
+          sandWallVel[i3] *= 1 - Math.min(0.4, dt * 1.15);
+          sandWallVel[i3 + 2] *= 1 - Math.min(0.4, dt * 1.15);
+          sandWallVel[i3 + 1] -= 28.0 * dt;
+          sandWallPos[i3] += sandWallVel[i3] * dt;
+          sandWallPos[i3 + 1] += sandWallVel[i3 + 1] * dt;
+          sandWallPos[i3 + 2] += sandWallVel[i3 + 2] * dt;
+        }
+        sandWallGeo.attributes.position.needsUpdate = true;
+      }
+
       function emitWormSandPlumes(worm, dt) {
         // 腾空时暂停地面破浪，落地后恢复
         if (worm.jumpHeight > 1.2) return;
@@ -2255,30 +2330,52 @@
           spawnTrenchMark(worm);
         }
 
-        const mult = worm.boosting ? 2.15 : worm.drifting ? 1.85 : worm.diveDepth > 0.2 ? 2.2 : 1.0;
-        const rate = (worm.isPlayer ? 74 : 24) * mult;
+        const dragFactor = worm.sandDrag || 0;
+        const mult = (worm.boosting ? 2.1 : worm.drifting ? 1.85 : worm.diveDepth > 0.2 ? 2.25 : 1.0) * (1 + dragFactor * 0.9);
+        const rate = (worm.isPlayer ? 82 : 26) * mult;
         const count = Math.floor(rate * dt) + (Math.random() < (rate * dt) % 1 ? 1 : 0);
         const perpX = Math.cos(worm.angle);
         const perpZ = -Math.sin(worm.angle);
         const fwdX = Math.sin(worm.angle);
         const fwdZ = Math.cos(worm.angle);
 
-        // 潜沙时沿整条沙脊涌出翻滚沙浪，回头也能清楚看出巨虫身形轨迹！
+        // 发射海量高速沙砾，堆叠出震撼的“飞溅沙墙”！
+        const wallCount = worm.isPlayer
+          ? Math.floor((worm.boosting ? 46 : worm.drifting ? 42 : worm.diveDepth > 0.2 ? 48 : 26) * (1 + dragFactor * 1.3))
+          : 5;
+        for (let w = 0; w < wallCount; w++) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          const along = -1.2 + Math.random() * 5.2; // 覆盖整个虫头到前段身体，连成一片沙墙！
+          const sx = worm.x + perpX * side * (visR * 0.92 + Math.random() * 0.65) - fwdX * along;
+          const sz = worm.z + perpZ * side * (visR * 0.92 + Math.random() * 0.65) - fwdZ * along;
+          const sy = getDuneHeight(sx, sz) + 0.3 + Math.random() * 0.65;
+          const speedK = (worm.boosting ? 1.38 : worm.drifting ? 1.28 : 1.0) * (1 + dragFactor * 0.65);
+          const outerBias = worm.drifting && Math.sign(worm.steerValue) === -side ? 1.45 : 1.0;
+          emitSandWallBurst(
+            sx, sy, sz,
+            perpX * side * (6.0 + Math.random() * 11.0) * speedK * outerBias + (Math.random() - 0.5) * 3.0,
+            (11.5 + Math.random() * 15.5) * speedK,
+            perpZ * side * (6.0 + Math.random() * 11.0) * speedK * outerBias + (Math.random() - 0.5) * 3.0,
+            0.78 + Math.random() * 0.68
+          );
+        }
+
+        // 潜沙时沿整条沙脊涌出翻滚沙浪！
         if (worm.diveDepth > 0.25 && worm.isPlayer && worm.activeSegments > 2) {
           for (let j = 0; j < 3; j++) {
             const idx = Math.floor(Math.random() * worm.activeSegments);
             const bp = worm.bodyPositions[idx];
             if (!bp) continue;
             spawnDustPuff(
-              bp.x + (Math.random() - 0.5) * 2.4,
-              getDuneHeight(bp.x, bp.z) + 0.65,
-              bp.z + (Math.random() - 0.5) * 2.4,
-              3.6 + Math.random() * 1.8,
-              (Math.random() - 0.5) * 3.0,
-              3.2 + Math.random() * 3.8,
-              (Math.random() - 0.5) * 3.0,
-              1.1 + Math.random() * 0.45,
-              0.68,
+              bp.x + (Math.random() - 0.5) * 2.6,
+              getDuneHeight(bp.x, bp.z) + 0.75,
+              bp.z + (Math.random() - 0.5) * 2.6,
+              4.8 + Math.random() * 2.2,
+              (Math.random() - 0.5) * 3.5,
+              4.5 + Math.random() * 5.0,
+              (Math.random() - 0.5) * 3.5,
+              1.15 + Math.random() * 0.45,
+              0.72,
               0xf2cb88,
               3.5
             );
@@ -2289,78 +2386,59 @@
           const side = Math.random() < 0.5 ? -1 : 1;
           const rRoll = Math.random();
 
-          if (rRoll < 0.52) {
-            // 第 1 层（参考视频 00:04 / 00:18）：从虫头两侧高高喷起的逆光金色沙浪喷泉！
-            const boostK = worm.boosting ? 1.45 : worm.drifting ? 1.32 : 1.0;
-            const driftSide = worm.drifting ? (Math.sign(worm.steerValue) === -side ? 1.35 : 0.78) : 1.0;
-            const sx = worm.x + perpX * side * (visR * 0.96) + fwdX * (Math.random() - 0.3) * 1.6;
-            const sz = worm.z + perpZ * side * (visR * 0.96) + fwdZ * (Math.random() - 0.3) * 1.6;
-            const sy = getDuneHeight(sx, sz) + 0.52;
-            const tint = Math.random() < 0.5 ? 0xf7d797 : 0xe3b165;
+          if (rRoll < 0.56) {
+            // 高耸入云的逆光金色沙雾墙衬在飞溅沙砾背后，压迫感拉满！
+            const boostK = (worm.boosting ? 1.5 : worm.drifting ? 1.38 : 1.08) * (1 + dragFactor * 0.4);
+            const driftSide = worm.drifting ? (Math.sign(worm.steerValue) === -side ? 1.4 : 0.8) : 1.0;
+            const sx = worm.x + perpX * side * (visR * 0.96) + fwdX * (Math.random() - 0.35) * 2.2;
+            const sz = worm.z + perpZ * side * (visR * 0.96) + fwdZ * (Math.random() - 0.35) * 2.2;
+            const sy = getDuneHeight(sx, sz) + 0.65;
+            const tint = Math.random() < 0.5 ? 0xf7d797 : 0xe0aa5c;
             spawnDustPuff(
               sx, sy, sz,
-              (2.6 + Math.random() * 1.5) * boostK,
-              perpX * side * (5.2 + Math.random() * 4.5) * boostK * driftSide,
-              (6.2 + Math.random() * 6.0) * boostK,
-              perpZ * side * (5.2 + Math.random() * 4.5) * boostK * driftSide,
-              0.78 + Math.random() * 0.42,
-              worm.boosting ? 0.66 : 0.58,
+              (4.2 + Math.random() * 2.6) * boostK,
+              perpX * side * (6.5 + Math.random() * 5.5) * boostK * driftSide,
+              (9.2 + Math.random() * 8.5) * boostK,
+              perpZ * side * (6.5 + Math.random() * 5.5) * boostK * driftSide,
+              0.92 + Math.random() * 0.48,
+              worm.boosting ? 0.68 : 0.58,
               tint,
-              10.5 // 带轻微抛物线重力，溅起后自然落回沙面
+              11.0
             );
-          } else if (rRoll < 0.78 && worm.activeSegments > 2) {
-            // 第 2 层：沿着中段虫身两侧翻滚涌出的厚重尾浪
+          } else if (rRoll < 0.8 && worm.activeSegments > 2) {
             const midIdx = Math.floor(Math.random() * Math.min(worm.activeSegments, 28));
             const mp = worm.bodyPositions[midIdx];
             if (mp) {
               spawnDustPuff(
                 mp.x + perpX * side * (visR * 0.85),
-                getDuneHeight(mp.x, mp.z) + 0.72,
+                getDuneHeight(mp.x, mp.z) + 0.85,
                 mp.z + perpZ * side * (visR * 0.85),
-                worm.boosting ? 5.6 : 4.2,
-                perpX * side * (2.6 + Math.random() * 2.2),
-                2.4 + Math.random() * 2.6,
-                perpZ * side * (2.6 + Math.random() * 2.2),
-                1.35 + Math.random() * 0.6,
+                worm.boosting ? 6.8 : 5.2,
+                perpX * side * (3.2 + Math.random() * 2.8),
+                3.2 + Math.random() * 3.4,
+                perpZ * side * (3.2 + Math.random() * 2.8),
+                1.4 + Math.random() * 0.6,
                 0.56,
                 0xdfa962,
                 1.2
               );
             }
           } else if (worm.activeSegments > 0) {
-            // 第 3 层：虫尾身后拖出的滚滚沙尘暴烟幕
             const tp = worm.bodyPositions[worm.activeSegments - 1];
             spawnDustPuff(
-              tp.x + (Math.random() - 0.5) * 2.2,
-              getDuneHeight(tp.x, tp.z) + 0.9,
-              tp.z + (Math.random() - 0.5) * 2.2,
-              worm.boosting ? 6.2 : 4.8,
-              (Math.random() - 0.5) * 2.8,
-              2.2 + Math.random() * 2.0,
-              (Math.random() - 0.5) * 2.8,
-              1.6 + Math.random() * 0.7,
+              tp.x + (Math.random() - 0.5) * 2.5,
+              getDuneHeight(tp.x, tp.z) + 1.0,
+              tp.z + (Math.random() - 0.5) * 2.5,
+              worm.boosting ? 7.4 : 5.8,
+              (Math.random() - 0.5) * 3.2,
+              2.6 + Math.random() * 2.5,
+              (Math.random() - 0.5) * 3.2,
+              1.65 + Math.random() * 0.75,
               0.62,
               0xd9a15a,
               0
             );
           }
-        }
-
-        // 真实飞溅沙粒抛物线（让沙浪更有“打在沙面上炸开”的颗粒质感！）
-        const grainCount = worm.isPlayer ? (worm.boosting ? 5 : worm.drifting ? 4 : 2) : (Math.random() < 0.35 ? 1 : 0);
-        for (let g = 0; g < grainCount; g++) {
-          const side = Math.random() < 0.5 ? -1 : 1;
-          const sx = worm.x + perpX * side * (visR * 0.92);
-          const sz = worm.z + perpZ * side * (visR * 0.92);
-          const sy = getDuneHeight(sx, sz) + 0.4;
-          const speedK = worm.boosting ? 1.4 : worm.drifting ? 1.3 : 1.0;
-          spawnSandGrain(
-            sx, sy, sz,
-            perpX * side * (5.5 + Math.random() * 7.5) * speedK + (Math.random() - 0.5) * 2.0,
-            (8.0 + Math.random() * 9.5) * speedK,
-            perpZ * side * (5.5 + Math.random() * 7.5) * speedK + (Math.random() - 0.5) * 2.0,
-            0.55 + Math.random() * 0.4
-          );
         }
       }
 
@@ -2420,6 +2498,7 @@
           const t = tr.age / tr.life;
           tr.mat.opacity = tr.baseOp * (1 - t);
         }
+        updateSandWallParticles(dt);
       }
 
       // ============================================================
@@ -2950,10 +3029,30 @@
             }
           }
 
+          // 真实“犁沙阻力感”：上坡顶沙减速并炸出更大沙墙、横甩漂移带侧向阻力、下坡释放惯性！
+          const fX = Math.sin(worm.angle);
+          const fZ = Math.cos(worm.angle);
+          const slope = (getDuneHeight(worm.x + fX * 2.2, worm.z + fZ * 2.2) - getDuneHeight(worm.x - fX * 2.2, worm.z - fZ * 2.2)) / 4.4;
+          const uphillDrag = Math.max(0, slope) * 0.55;
+          const lateralDrag = worm.drifting ? 0.16 : Math.abs(steer) * 0.08;
+          const diveDrag = worm.diveDepth > 0.2 ? 0.14 : 0;
+          const totalDrag = Math.min(0.32, uphillDrag + lateralDrag + diveDrag);
+          worm.sandDrag = totalDrag;
+          const downhillBoost = slope < -0.05 ? Math.min(0.14, -slope * 0.35) : 0;
+          const targetSpeed = speed * (1 - totalDrag + downhillBoost);
+          if (worm.curSpeed === undefined) worm.curSpeed = targetSpeed;
+          worm.curSpeed += (targetSpeed - worm.curSpeed) * Math.min(1, dt * 4.5);
+
+          // 顶着沙坡或深潜犁沙时加入厚重的微震反馈
+          if (worm.isPlayer && totalDrag > 0.16 && worm.jumpHeight <= 0.2 && gameState.shakeTime <= 0) {
+            gameState.shakeTime = 0.08;
+            gameState.shakeAmp = 0.12 + totalDrag * 0.35;
+          }
+
           worm.steerValue += (steer - worm.steerValue) * Math.min(1, dt * 8);
           worm.angle -= steer * CONFIG.turnSpeed * dt;
-          worm.x += Math.sin(worm.angle) * speed * dt;
-          worm.z += Math.cos(worm.angle) * speed * dt;
+          worm.x += Math.sin(worm.angle) * worm.curSpeed * dt;
+          worm.z += Math.cos(worm.angle) * worm.curSpeed * dt;
 
           const headPt = worm.history[0];
           const curYOff = worm.jumpHeight - worm.diveDepth * DIVE_MAX_DEPTH;
