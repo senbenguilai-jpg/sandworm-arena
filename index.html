@@ -2332,9 +2332,62 @@
       // ============================================================
       // 11. 沙虫死亡（爆出密集连贯的金色香料能量带！）+ 更聪明的 AI
       // ============================================================
+      const RESPAWN_DELAY = 10.0; // 死亡后 10 秒自动复活
+
+      function respawnWorm(worm) {
+        // 挑一个远离边界且相对安全的位置复活
+        const r = 18 + Math.random() * (CONFIG.arenaRadius - 62);
+        const theta = Math.random() * Math.PI * 2;
+        const rx = Math.cos(theta) * r;
+        const rz = Math.sin(theta) * r;
+        const rAngle = Math.atan2(-rx, -rz) + (Math.random() - 0.5) * 0.8;
+
+        worm.x = rx;
+        worm.z = rz;
+        worm.angle = rAngle;
+        worm.length = CONFIG.startLength;
+        worm.steerValue = 0;
+        worm.diveDepth = 0;
+        worm.jumpHeight = 0;
+        worm.jumpVel = 0;
+        worm.drifting = false;
+        worm.boosting = false;
+        worm.respawnTimer = 0;
+        worm.invulnTimer = 3.0; // 复活后 3 秒无敌保护，防止落地秒死
+        worm.alive = true;
+        worm.group.visible = true;
+        if (worm.labelEl) worm.labelEl.style.display = 'flex';
+
+        worm.history = [];
+        const stepLen = 0.28;
+        const dirX = Math.sin(rAngle);
+        const dirZ = Math.cos(rAngle);
+        for (let i = 0; i < 320; i++) {
+          worm.history.push({ x: rx - dirX * stepLen * i, z: rz - dirZ * stepLen * i, angle: rAngle, yOff: 0 });
+        }
+        syncWormBodyMeshes(worm);
+        updateWormVisuals(worm, gameState.elapsed);
+
+        if (worm.isPlayer) {
+          resetInputs();
+          gameState.boostEnergy = 1;
+          gameState.camRoll = 0;
+          gameState.mode = 'playing';
+          endOverlay.classList.add('hidden');
+          const backX = -Math.sin(worm.angle) * 9.8;
+          const backZ = -Math.cos(worm.angle) * 9.8;
+          const py = getDuneHeight(worm.x, worm.z);
+          gameState.camPos.set(worm.x + backX, py + 5.1, worm.z + backZ);
+          gameState.camLook.set(worm.x, py + 1.8, worm.z - 15);
+          camera.position.copy(gameState.camPos);
+          camera.lookAt(gameState.camLook);
+        }
+      }
+
       function killWorm(worm, killerIsPlayer = false) {
         if (!worm.alive) return;
         worm.alive = false;
+        worm.respawnTimer = RESPAWN_DELAY;
         worm.group.visible = false;
         if (worm.labelEl) worm.labelEl.style.display = 'none';
         spawnExplosion(worm.x, getDuneHeight(worm.x, worm.z) + 1.5, worm.z);
@@ -2582,20 +2635,32 @@
       }
 
       function endGame(isWin, reasonText) {
-        if (gameState.mode === 'ended') return;
-        gameState.mode = 'ended';
+        if (gameState.mode === 'ended' || gameState.mode === 'respawning') return;
         speedLinesEl.classList.remove('active');
         boundaryVignetteEl.style.opacity = '0';
         boundaryWarningEl.style.opacity = '0';
-        endTitleEl.textContent = isWin ? '你赢了！' : '游戏结束';
-        endReasonEl.textContent = reasonText;
 
         const aliveAiCount = gameState.worms.filter((w) => !w.isPlayer && w.alive).length;
         const finalLen = gameState.player ? gameState.player.length.toFixed(1) : '0.0';
+
+        if (!isWin && gameState.player) {
+          // 死亡后进入 10 秒自动复活倒计时（也保留“立即重开”按钮）
+          gameState.mode = 'respawning';
+          gameState.player.respawnTimer = RESPAWN_DELAY;
+          endTitleEl.textContent = '沙虫阵亡 · 准备复活';
+          endReasonEl.textContent = `${reasonText}（${Math.ceil(RESPAWN_DELAY)} 秒后自动复活）`;
+          restartBtn.textContent = '立即重开';
+        } else {
+          gameState.mode = 'ended';
+          endTitleEl.textContent = isWin ? '你赢了！' : '游戏结束';
+          endReasonEl.textContent = reasonText;
+          restartBtn.textContent = '再来一局';
+        }
+
         endStatsEl.innerHTML =
-          `最终长度：<strong>${finalLen} 米</strong><br />` +
+          `本次长度：<strong>${finalLen} 米</strong><br />` +
           `吃掉光点：<strong>${gameState.orbsEaten} 个</strong><br />` +
-          `击败对手：<strong>${gameState.kills} 条</strong>（剩余 ${aliveAiCount} 条）`;
+          `击败对手：<strong>${gameState.kills} 条</strong>（当前存活 ${aliveAiCount} 条）`;
 
         endOverlay.classList.remove('hidden');
         updateHud(true);
@@ -2686,7 +2751,21 @@
 
         for (let i = 0; i < gameState.worms.length; i++) {
           const worm = gameState.worms[i];
-          if (!worm.alive) continue;
+          if (!worm.alive) {
+            if (worm.respawnTimer > 0) {
+              worm.respawnTimer -= dt;
+              if (worm.respawnTimer <= 0) {
+                respawnWorm(worm);
+              } else if (worm.isPlayer && gameState.mode === 'respawning') {
+                const secLeft = Math.ceil(worm.respawnTimer);
+                endReasonEl.textContent = `${secLeft} 秒后自动复活回到战场…`;
+              }
+            }
+            continue;
+          }
+          if (worm.invulnTimer > 0) {
+            worm.invulnTimer = Math.max(0, worm.invulnTimer - dt);
+          }
 
           let steer = 0;
           let speed = CONFIG.baseSpeed;
@@ -2824,11 +2903,11 @@
               worm.z *= k;
               worm.angle = Math.atan2(-worm.x, -worm.z);
             }
-            if (worm.diveDepth > 0.5 || worm.jumpHeight > 2.2) continue;
+            if (worm.diveDepth > 0.5 || worm.jumpHeight > 2.2 || worm.invulnTimer > 0) continue;
 
             for (let j = 0; j < gameState.worms.length; j++) {
               const other = gameState.worms[j];
-              if (!other.alive || other === worm || other.diveDepth > 0.5 || other.jumpHeight > 2.2) continue;
+              if (!other.alive || other === worm || other.diveDepth > 0.5 || other.jumpHeight > 2.2 || other.invulnTimer > 0) continue;
               const hitRadius = (CONFIG.headRadius + CONFIG.bodyRadius) * CONFIG.collisionFactor;
               let hit = false;
               for (let s = 0; s < other.activeSegments; s++) {
@@ -2950,7 +3029,7 @@
         const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
         lastFrameTime = now;
         updateAmbientAndStorm(dt);
-        if (gameState.mode === 'playing') updateGame(dt);
+        if (gameState.mode === 'playing' || gameState.mode === 'respawning') updateGame(dt);
         else updateMenuCamera(dt);
         renderer.render(scene, camera);
       }
