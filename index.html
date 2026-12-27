@@ -1404,27 +1404,27 @@
         new THREE.PointsMaterial({ map: stormDustTex, color: 0xf7dca2, size: 1.25, transparent: true, opacity: 0.36, depthWrite: false })
       ));
 
-      // 真实贴地风吹流沙粒子（1200 颗独立运动沙粒，碰到沙虫会被阻挡、爬升并堆积！）
-      const surfaceSandCount = 1200;
+      // 超细贴地风吹细沙（1800 颗极细沙粒顺着沙丘表面平滑流动，绝不跳跃、绝非气泡！）
+      const surfaceSandCount = 1800;
       const surfaceSandPos = new Float32Array(surfaceSandCount * 3);
       const surfaceSandSpd = new Float32Array(surfaceSandCount);
       const surfaceSandPhase = new Float32Array(surfaceSandCount);
       const surfaceSandStuck = new Float32Array(surfaceSandCount); // >0 表示被沙虫挡住堆积停留中
       const surfaceSandTex = (() => {
         const c = document.createElement('canvas');
-        c.width = 16; c.height = 16;
+        c.width = 8; c.height = 8;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = 'rgba(232, 186, 112, 0.95)';
-        ctx.beginPath(); ctx.arc(8, 8, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(218, 170, 98, 0.9)';
+        ctx.fillRect(3, 3, 2, 2);
         return new THREE.CanvasTexture(c);
       })();
       for (let i = 0; i < surfaceSandCount; i++) {
         const sx = (Math.random() - 0.5) * 140;
         const sz = (Math.random() - 0.5) * 140;
         surfaceSandPos[i * 3] = sx;
-        surfaceSandPos[i * 3 + 1] = getDuneHeight(sx, sz) + 0.16 + Math.random() * 0.9;
+        surfaceSandPos[i * 3 + 1] = getDuneHeight(sx, sz) + 0.05 + (i % 6) * 0.03;
         surfaceSandPos[i * 3 + 2] = sz;
-        surfaceSandSpd[i] = 5.0 + Math.random() * 11.5;
+        surfaceSandSpd[i] = 4.2 + Math.random() * 6.8;
         surfaceSandPhase[i] = Math.random() * Math.PI * 2;
         surfaceSandStuck[i] = 0;
       }
@@ -1432,7 +1432,7 @@
       surfaceSandGeo.setAttribute('position', new THREE.BufferAttribute(surfaceSandPos, 3));
       scene.add(new THREE.Points(
         surfaceSandGeo,
-        new THREE.PointsMaterial({ map: surfaceSandTex, color: 0xefd094, size: 0.32, transparent: true, opacity: 0.72, depthWrite: false })
+        new THREE.PointsMaterial({ map: surfaceSandTex, color: 0xe6be7c, size: 0.09, transparent: true, opacity: 0.55, depthWrite: false })
       ));
 
       function updateAmbientAndStorm(dt) {
@@ -1465,10 +1465,10 @@
             continue;
           }
 
-          // 每颗沙粒拥有独立的速度、阵风波动与贴地跳跃感
-          const gust = 0.78 + 0.42 * Math.sin(gameState.elapsed * 2.1 + surfaceSandPhase[i]);
+          // 平滑顺风流沙，去掉弹跳感，紧贴沙丘表面自然滑过
+          const gust = 0.85 + 0.25 * Math.sin(gameState.elapsed * 1.4 + surfaceSandPhase[i]);
           const vx = surfaceSandSpd[i] * gust;
-          const vz = -surfaceSandSpd[i] * 0.38 * gust + Math.sin(gameState.elapsed * 3.4 + surfaceSandPhase[i] * 2) * 1.4;
+          const vz = -surfaceSandSpd[i] * 0.36 * gust + Math.sin(gameState.elapsed * 1.6 + surfaceSandPhase[i]) * 0.45;
           const nx = sx + vx * dt;
           const nz = sz + vz * dt;
 
@@ -1509,9 +1509,8 @@
           if (fz - pCenter.z > 70) fz -= 140;
           if (fz - pCenter.z < -70) fz += 140;
 
-          const hop = Math.abs(Math.sin(gameState.elapsed * 5.2 + surfaceSandPhase[i] * 3.1)) * 0.55;
           surfArr[i3] = fx;
-          surfArr[i3 + 1] = getDuneHeight(fx, fz) + 0.14 + hop + (i % 4) * 0.12;
+          surfArr[i3 + 1] = getDuneHeight(fx, fz) + 0.04 + (i % 6) * 0.03;
           surfArr[i3 + 2] = fz;
         }
         surfaceSandGeo.attributes.position.needsUpdate = true;
