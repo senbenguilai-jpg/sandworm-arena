@@ -2259,19 +2259,19 @@
       const sandWallGeo = new THREE.BufferGeometry();
       sandWallGeo.setAttribute('position', new THREE.BufferAttribute(sandWallPos, 3));
 
-      // 制作细小锐利的真实“干沙粒”贴图（彻底告别圆滚滚的发光气泡/雪花光斑！）
+      // 细小自然的干沙碎点贴图（既不是方块也不是大圆气泡）
       function createGravelTex() {
         const c = document.createElement('canvas');
         c.width = 32; c.height = 32;
         const ctx = c.getContext('2d');
         ctx.clearRect(0, 0, 32, 32);
-        // 几个不规则的小干沙砾碎点
-        ctx.fillStyle = 'rgba(218, 168, 96, 0.95)';
-        ctx.fillRect(12, 11, 6, 5);
-        ctx.fillStyle = 'rgba(182, 132, 68, 0.9)';
-        ctx.fillRect(17, 15, 5, 4);
-        ctx.fillStyle = 'rgba(236, 194, 122, 0.85)';
-        ctx.fillRect(10, 17, 4, 4);
+        const pts = [[14, 15, 3.2], [18, 13, 2.4], [15, 19, 2.0]];
+        ctx.fillStyle = 'rgba(206, 154, 82, 0.92)';
+        pts.forEach(([x, y, r]) => {
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        });
         return new THREE.CanvasTexture(c);
       }
 
@@ -2318,9 +2318,9 @@
       const sandWallMat = new THREE.PointsMaterial({
         map: createGravelTex(),
         color: 0xd9a85e,
-        size: 0.34, // 细小锐利的真实沙砾，不再是圆胖气泡！
+        size: 0.24,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.82,
         depthWrite: false,
       });
       const sandWallPoints = new THREE.Points(sandWallGeo, sandWallMat);
@@ -2330,8 +2330,8 @@
 
       // 竖向沙帘数组（对标参考视频里冲天而起的细丝状金色沙瀑墙！）
       const sandCurtains = [];
-      function spawnSandCurtain(x, y, z, width, height, vx, vy, vz, life = 0.72, opacity = 0.55) {
-        if (sandCurtains.length > 110) return;
+      function spawnSandCurtain(x, y, z, width, height, vx, vy, vz, life = 0.62, opacity = 0.24) {
+        if (sandCurtains.length > 48) return;
         const mat = new THREE.SpriteMaterial({
           map: sandCurtainTex,
           color: 0xefd094,
@@ -2441,25 +2441,25 @@
           );
         }
 
-        // 在虫身两侧竖起“逆光竖纹沙瀑墙”（对标参考视频 00:04 / 00:18！）
-        if (worm.isPlayer || Math.random() < 0.28) {
-          const curtainCount = worm.isPlayer ? (worm.boosting ? 3 : worm.drifting ? 3 : 2) : 1;
+        // 在虫身两侧外沿竖起“逆光竖纹沙瀑墙”（远离镜头中心轴，绝不挡住骑手和虫背！）
+        if (worm.isPlayer) {
+          const curtainCount = worm.boosting || worm.drifting ? 2 : 1;
           for (let cIdx = 0; cIdx < curtainCount; cIdx++) {
-            const side = Math.random() < 0.5 ? -1 : 1;
-            const along = 0.0 + Math.random() * 6.0;
-            const cx = worm.x + perpX * side * (visR * 1.08) - fwdX * along;
-            const cz = worm.z + perpZ * side * (visR * 1.08) - fwdZ * along;
-            const cy = getDuneHeight(cx, cz) - 0.1;
-            const cScale = (worm.boosting ? 1.38 : worm.drifting ? 1.28 : 1.0) * (1 + dragFactor * 0.45);
+            const side = cIdx % 2 === 0 ? -1 : 1;
+            const along = 0.4 + Math.random() * 4.5;
+            const cx = worm.x + perpX * side * (visR * 2.15) - fwdX * along;
+            const cz = worm.z + perpZ * side * (visR * 2.15) - fwdZ * along;
+            const cy = getDuneHeight(cx, cz) - 0.15;
+            const cScale = (worm.boosting ? 1.25 : worm.drifting ? 1.2 : 1.0) * (1 + dragFactor * 0.35);
             spawnSandCurtain(
               cx, cy, cz,
-              (3.8 + Math.random() * 2.2) * cScale,
-              (7.8 + Math.random() * 5.2) * cScale,
-              perpX * side * (2.6 + Math.random() * 2.4),
-              2.2 + Math.random() * 2.4,
-              perpZ * side * (2.6 + Math.random() * 2.4),
-              0.65 + Math.random() * 0.35,
-              worm.boosting ? 0.58 : 0.46
+              (2.8 + Math.random() * 1.4) * cScale,
+              (5.8 + Math.random() * 3.8) * cScale,
+              perpX * side * (3.6 + Math.random() * 2.4),
+              2.2 + Math.random() * 2.0,
+              perpZ * side * (3.6 + Math.random() * 2.4),
+              0.58 + Math.random() * 0.28,
+              worm.boosting ? 0.26 : 0.2
             );
           }
         }
@@ -2491,54 +2491,53 @@
           const rRoll = Math.random();
 
           if (rRoll < 0.56) {
-            // 两侧低透度的逆光金色沙雾墙，把沙砾墙衬托得厚重又不挡正前方视线！
-            const boostK = (worm.boosting ? 1.42 : worm.drifting ? 1.3 : 1.05) * (1 + dragFactor * 0.35);
-            const driftSide = worm.drifting ? (Math.sign(worm.steerValue) === -side ? 1.4 : 0.85) : 1.0;
-            const sx = worm.x + perpX * side * (visR * 1.52) - fwdX * (0.4 + Math.random() * 2.6);
-            const sz = worm.z + perpZ * side * (visR * 1.52) - fwdZ * (0.4 + Math.random() * 2.6);
-            const sy = getDuneHeight(sx, sz) + 0.5;
-            const tint = Math.random() < 0.5 ? 0xf7d797 : 0xe0aa5c;
+            const boostK = (worm.boosting ? 1.28 : worm.drifting ? 1.2 : 1.0) * (1 + dragFactor * 0.3);
+            const driftSide = worm.drifting ? (Math.sign(worm.steerValue) === -side ? 1.35 : 0.85) : 1.0;
+            const sx = worm.x + perpX * side * (visR * 2.1) - fwdX * (0.6 + Math.random() * 3.0);
+            const sz = worm.z + perpZ * side * (visR * 2.1) - fwdZ * (0.6 + Math.random() * 3.0);
+            const sy = getDuneHeight(sx, sz) + 0.42;
+            const tint = Math.random() < 0.5 ? 0xf2cf8a : 0xdba55a;
             spawnDustPuff(
               sx, sy, sz,
-              (3.4 + Math.random() * 1.8) * boostK,
-              perpX * side * (7.5 + Math.random() * 6.0) * boostK * driftSide,
-              (7.8 + Math.random() * 7.2) * boostK,
-              perpZ * side * (7.5 + Math.random() * 6.0) * boostK * driftSide,
-              0.76 + Math.random() * 0.4,
-              worm.boosting ? 0.32 : 0.26,
+              (2.1 + Math.random() * 1.2) * boostK,
+              perpX * side * (7.2 + Math.random() * 5.5) * boostK * driftSide,
+              (6.2 + Math.random() * 5.8) * boostK,
+              perpZ * side * (7.2 + Math.random() * 5.5) * boostK * driftSide,
+              0.62 + Math.random() * 0.32,
+              worm.boosting ? 0.16 : 0.12,
               tint,
-              11.5
+              12.0
             );
           } else if (rRoll < 0.8 && worm.activeSegments > 2) {
             const midIdx = Math.floor(Math.random() * Math.min(worm.activeSegments, 28));
             const mp = worm.bodyPositions[midIdx];
             if (mp) {
               spawnDustPuff(
-                mp.x + perpX * side * (visR * 0.85),
-                getDuneHeight(mp.x, mp.z) + 0.85,
-                mp.z + perpZ * side * (visR * 0.85),
-                worm.boosting ? 6.8 : 5.2,
-                perpX * side * (3.2 + Math.random() * 2.8),
-                3.2 + Math.random() * 3.4,
-                perpZ * side * (3.2 + Math.random() * 2.8),
-                1.4 + Math.random() * 0.6,
-                0.56,
+                mp.x + perpX * side * (visR * 1.75),
+                getDuneHeight(mp.x, mp.z) + 0.55,
+                mp.z + perpZ * side * (visR * 1.75),
+                worm.boosting ? 3.8 : 2.9,
+                perpX * side * (3.2 + Math.random() * 2.6),
+                2.2 + Math.random() * 2.4,
+                perpZ * side * (3.2 + Math.random() * 2.6),
+                1.1 + Math.random() * 0.45,
+                0.15,
                 0xdfa962,
-                1.2
+                2.0
               );
             }
           } else if (worm.activeSegments > 0) {
             const tp = worm.bodyPositions[worm.activeSegments - 1];
             spawnDustPuff(
               tp.x + (Math.random() - 0.5) * 2.5,
-              getDuneHeight(tp.x, tp.z) + 1.0,
+              getDuneHeight(tp.x, tp.z) + 0.75,
               tp.z + (Math.random() - 0.5) * 2.5,
-              worm.boosting ? 7.4 : 5.8,
-              (Math.random() - 0.5) * 3.2,
-              2.6 + Math.random() * 2.5,
-              (Math.random() - 0.5) * 3.2,
-              1.65 + Math.random() * 0.75,
-              0.62,
+              worm.boosting ? 4.8 : 3.6,
+              (Math.random() - 0.5) * 2.8,
+              1.8 + Math.random() * 1.8,
+              (Math.random() - 0.5) * 2.8,
+              1.25 + Math.random() * 0.55,
+              0.22,
               0xd9a15a,
               0
             );
