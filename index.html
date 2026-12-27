@@ -2339,24 +2339,24 @@
         const fwdX = Math.sin(worm.angle);
         const fwdZ = Math.cos(worm.angle);
 
-        // 发射海量高速沙砾，堆叠出震撼的“飞溅沙墙”！
+        // 发射海量高速沙砾，在虫身左右两侧堆叠出震撼的“飞溅沙墙”（中间留出清晰视野！）
         const wallCount = worm.isPlayer
-          ? Math.floor((worm.boosting ? 46 : worm.drifting ? 42 : worm.diveDepth > 0.2 ? 48 : 26) * (1 + dragFactor * 1.3))
-          : 5;
+          ? Math.floor((worm.boosting ? 50 : worm.drifting ? 46 : worm.diveDepth > 0.2 ? 48 : 28) * (1 + dragFactor * 1.3))
+          : 6;
         for (let w = 0; w < wallCount; w++) {
           const side = Math.random() < 0.5 ? -1 : 1;
-          const along = -1.2 + Math.random() * 5.2; // 覆盖整个虫头到前段身体，连成一片沙墙！
-          const sx = worm.x + perpX * side * (visR * 0.92 + Math.random() * 0.65) - fwdX * along;
-          const sz = worm.z + perpZ * side * (visR * 0.92 + Math.random() * 0.65) - fwdZ * along;
+          const along = 0.2 + Math.random() * 5.8; // 从虫头略靠后往两侧喷射，不糊住正前方视野
+          const sx = worm.x + perpX * side * (visR * 1.35 + Math.random() * 0.75) - fwdX * along;
+          const sz = worm.z + perpZ * side * (visR * 1.35 + Math.random() * 0.75) - fwdZ * along;
           const sy = getDuneHeight(sx, sz) + 0.3 + Math.random() * 0.65;
-          const speedK = (worm.boosting ? 1.38 : worm.drifting ? 1.28 : 1.0) * (1 + dragFactor * 0.65);
+          const speedK = (worm.boosting ? 1.4 : worm.drifting ? 1.3 : 1.0) * (1 + dragFactor * 0.65);
           const outerBias = worm.drifting && Math.sign(worm.steerValue) === -side ? 1.45 : 1.0;
           emitSandWallBurst(
             sx, sy, sz,
-            perpX * side * (6.0 + Math.random() * 11.0) * speedK * outerBias + (Math.random() - 0.5) * 3.0,
-            (11.5 + Math.random() * 15.5) * speedK,
-            perpZ * side * (6.0 + Math.random() * 11.0) * speedK * outerBias + (Math.random() - 0.5) * 3.0,
-            0.78 + Math.random() * 0.68
+            perpX * side * (7.5 + Math.random() * 12.0) * speedK * outerBias + (Math.random() - 0.5) * 2.5,
+            (12.0 + Math.random() * 16.0) * speedK,
+            perpZ * side * (7.5 + Math.random() * 12.0) * speedK * outerBias + (Math.random() - 0.5) * 2.5,
+            0.8 + Math.random() * 0.68
           );
         }
 
@@ -2387,23 +2387,23 @@
           const rRoll = Math.random();
 
           if (rRoll < 0.56) {
-            // 高耸入云的逆光金色沙雾墙衬在飞溅沙砾背后，压迫感拉满！
-            const boostK = (worm.boosting ? 1.5 : worm.drifting ? 1.38 : 1.08) * (1 + dragFactor * 0.4);
-            const driftSide = worm.drifting ? (Math.sign(worm.steerValue) === -side ? 1.4 : 0.8) : 1.0;
-            const sx = worm.x + perpX * side * (visR * 0.96) + fwdX * (Math.random() - 0.35) * 2.2;
-            const sz = worm.z + perpZ * side * (visR * 0.96) + fwdZ * (Math.random() - 0.35) * 2.2;
-            const sy = getDuneHeight(sx, sz) + 0.65;
+            // 两侧低透度的逆光金色沙雾墙，把沙砾墙衬托得厚重又不挡正前方视线！
+            const boostK = (worm.boosting ? 1.42 : worm.drifting ? 1.3 : 1.05) * (1 + dragFactor * 0.35);
+            const driftSide = worm.drifting ? (Math.sign(worm.steerValue) === -side ? 1.4 : 0.85) : 1.0;
+            const sx = worm.x + perpX * side * (visR * 1.52) - fwdX * (0.4 + Math.random() * 2.6);
+            const sz = worm.z + perpZ * side * (visR * 1.52) - fwdZ * (0.4 + Math.random() * 2.6);
+            const sy = getDuneHeight(sx, sz) + 0.5;
             const tint = Math.random() < 0.5 ? 0xf7d797 : 0xe0aa5c;
             spawnDustPuff(
               sx, sy, sz,
-              (4.2 + Math.random() * 2.6) * boostK,
-              perpX * side * (6.5 + Math.random() * 5.5) * boostK * driftSide,
-              (9.2 + Math.random() * 8.5) * boostK,
-              perpZ * side * (6.5 + Math.random() * 5.5) * boostK * driftSide,
-              0.92 + Math.random() * 0.48,
-              worm.boosting ? 0.68 : 0.58,
+              (3.4 + Math.random() * 1.8) * boostK,
+              perpX * side * (7.5 + Math.random() * 6.0) * boostK * driftSide,
+              (7.8 + Math.random() * 7.2) * boostK,
+              perpZ * side * (7.5 + Math.random() * 6.0) * boostK * driftSide,
+              0.76 + Math.random() * 0.4,
+              worm.boosting ? 0.32 : 0.26,
               tint,
-              11.0
+              11.5
             );
           } else if (rRoll < 0.8 && worm.activeSegments > 2) {
             const midIdx = Math.floor(Math.random() * Math.min(worm.activeSegments, 28));
